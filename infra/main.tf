@@ -11,6 +11,7 @@ terraform {
 
 provider "azurerm" {
   features {}
+  tenant_id                      = var.tenant_id
   subscription_id                = var.subscription_id
   resource_providers_to_register = ["Microsoft.App"]
 }
@@ -23,6 +24,13 @@ locals {
 resource "azurerm_resource_group" "main" {
   name     = "rg-${local.workload}-${var.environment}"
   location = var.location
+
+  lifecycle {
+    precondition {
+      condition     = var.environment == terraform.workspace
+      error_message = "environment must match the selected workspace, so one environment's variables never apply to another's state. Run terraform workspace select ${var.environment}, or pass that environment's variable file."
+    }
+  }
 }
 
 resource "azurerm_storage_account" "data" {

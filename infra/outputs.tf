@@ -9,13 +9,8 @@ output "data_share_name" {
 }
 
 output "deploy_client_id" {
-  description = "Client ID of the identity GitHub Actions deploys as, for the AZURE_CLIENT_ID repo variable."
+  description = "Client ID of the identity GitHub Actions deploys as, for the environment's AZURE_CLIENT_ID variable."
   value       = azurerm_user_assigned_identity.deploy.client_id
-}
-
-output "tenant_id" {
-  description = "Tenant of the deploy identity, for the AZURE_TENANT_ID repo variable."
-  value       = azurerm_user_assigned_identity.deploy.tenant_id
 }
 
 output "app_url" {

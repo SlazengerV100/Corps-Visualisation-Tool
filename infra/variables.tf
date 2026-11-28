@@ -1,12 +1,16 @@
+variable "tenant_id" {
+  description = "Entra tenant that owns the subscription, so Terraform signs in to it rather than whichever tenant az login last used."
+  type        = string
+}
+
 variable "subscription_id" {
   description = "Azure subscription to deploy into."
   type        = string
 }
 
 variable "environment" {
-  description = "Environment the resources belong to, used in their names."
+  description = "Environment the resources belong to, used in their names. Must match the selected workspace."
   type        = string
-  default     = "dev"
 }
 
 variable "location" {
