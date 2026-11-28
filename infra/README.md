@@ -1,6 +1,6 @@
 # Infrastructure
 
-Terraform for the Azure resources that host Corps Analytics. Everything lives in one resource group in New Zealand North.
+Terraform for the Azure resources that host Corps Analytics. Each environment lives in one resource group in New Zealand North, in its own subscription and tenant.
 
 | Resource | Purpose |
 | ------ | ------ |
@@ -8,6 +8,7 @@ Terraform for the Azure resources that host Corps Analytics. Everything lives in
 | Storage account and `data` Azure Files share | Holds the CSV exports. The app reads them as plain files. |
 | Container Apps environment `cae-corpsinsights-<environment>` | Hosts the app. It has no Log Analytics workspace, so logs are streamed only. |
 | Container app `ca-corpsinsights-<environment>` | Runs the published image with the `data` share mounted read-only at `/data`. It scales to zero when idle and starts on the first request. |
+| Managed identity `id-corpsinsights-deploy-<environment>` | What GitHub Actions signs in as to deploy new images. |
 
 The container app only accepts requests from the IP ranges in `allowed_ip_ranges`.
 
@@ -18,36 +19,53 @@ The container app only accepts requests from the IP ranges in `allowed_ip_ranges
 | Terraform | ^1.14 |
 | Azure CLI | any |
 
-Sign in with `az login` before running Terraform.
+Sign in with `az login --tenant <tenant ID>` for the environment's tenant before running Terraform.
 
 ## Setup
 
-1. Make a copy of [`example.tfvars`](example.tfvars) named `terraform.tfvars` in this folder.
+For each environment:
+
+1. Make a copy of [`example.tfvars`](example.tfvars) named after the environment, for example `dev.tfvars`, in this folder.
 1. Complete the fields with the following description:
 
     | Variable | Description |
     | ------ | ------ |
+    | environment | The environment's name, used in resource names. Must match the workspace name. |
+    | tenant_id | The Entra tenant that owns the subscription. |
     | subscription_id | The Azure subscription to deploy into. |
-    | environment | Optional. Used in resource names. Defaults to `dev`. |
     | location | Optional. Defaults to `newzealandnorth`. |
-    | image_tag | The full commit SHA of the image to run, from `ghcr.io/slazengerv100/corps-visualisation-tool`. |
     | allowed_ip_ranges | CIDR ranges allowed to reach the app, keyed by a name for each rule, for example `{ home = "203.0.113.4/32" }`. At least one is required. |
 
-1. Run `terraform init`.
+1. Run `terraform init`, then `terraform workspace new <environment>`.
 
-`terraform.tfvars` and the state files are gitignored. State is kept locally and contains the storage account keys, so never commit it. The repository is public.
+After the first apply, create a GitHub environment with the same name under **Settings → Environments**, and add these environment variables so GitHub Actions can deploy:
 
-## Deploying
+| Variable | Value |
+| ------ | ------ |
+| `AZURE_CLIENT_ID` | `terraform output deploy_client_id` |
+| `AZURE_TENANT_ID` | The `tenant_id` from the variable file. |
+| `AZURE_SUBSCRIPTION_ID` | The `subscription_id` from the variable file. |
 
-Always deploy from the `main` checkout (not a branch), making sure that the latest changes have been pulled.
+For `prod`, also add yourself as a required reviewer, so nothing deploys there without your approval.
 
-1. Run `terraform plan -out=tfplan` and review the plan. Look out for any resource it would replace or destroy.
+State is kept locally and contains the storage account keys, so never commit it. The repository is public.
+
+## Deploying the app
+
+Every pull request builds the image without publishing it. Every push to `main` publishes an image tagged with the commit SHA, and the Deploy workflow updates the `dev` container app to it. Terraform ignores the app's image after the app is created, which uses the `latest` tag.
+
+To deploy to `prod`, roll back, or deploy any earlier image, run the **Deploy** workflow from the Actions tab with the environment and the full SHA of that commit.
+
+## Applying infrastructure changes
+
+Always apply from the `main` checkout (not a branch), making sure that the latest changes have been pulled.
+
+1. Sign in to the environment's tenant, and run `terraform workspace select <environment>`.
+1. Run `terraform plan -var-file=<environment>.tfvars -out=tfplan` and review the plan. Look out for any resource it would replace or destroy.
 1. Run `terraform apply tfplan`.
 1. Run `terraform output app_url` for the app's address.
 
-To deploy a different image, set `image_tag` to that commit's SHA and deploy again. To roll back, use the SHA of an earlier working commit.
-
-If your IP address changes, update `allowed_ip_ranges` and deploy again.
+If your IP address changes, update `allowed_ip_ranges` and apply again.
 
 ## Data
 
