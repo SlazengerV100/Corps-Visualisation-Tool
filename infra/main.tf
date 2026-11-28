@@ -11,17 +11,26 @@ terraform {
 
 provider "azurerm" {
   features {}
+  tenant_id                      = var.tenant_id
   subscription_id                = var.subscription_id
   resource_providers_to_register = ["Microsoft.App"]
 }
 
 locals {
-  workload = "corpsinsights"
+  workload          = "corpsinsights"
+  github_repository = "SlazengerV100/Corps-Visualisation-Tool"
 }
 
 resource "azurerm_resource_group" "main" {
   name     = "rg-${local.workload}-${var.environment}"
   location = var.location
+
+  lifecycle {
+    precondition {
+      condition     = var.environment == terraform.workspace
+      error_message = "environment must match the selected workspace, so one environment's variables never apply to another's state. Run terraform workspace select ${var.environment}, or pass that environment's variable file."
+    }
+  }
 }
 
 resource "azurerm_storage_account" "data" {
@@ -70,7 +79,7 @@ resource "azurerm_container_app" "main" {
 
     container {
       name   = local.workload
-      image  = "ghcr.io/slazengerv100/corps-visualisation-tool:${var.image_tag}"
+      image  = "ghcr.io/slazengerv100/corps-visualisation-tool:latest"
       cpu    = 0.25
       memory = "0.5Gi"
 
@@ -111,4 +120,29 @@ resource "azurerm_container_app" "main" {
       }
     }
   }
+
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
+  }
+}
+
+resource "azurerm_user_assigned_identity" "deploy" {
+  name                = "id-${local.workload}-deploy-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+resource "azurerm_federated_identity_credential" "deploy" {
+  name                      = "github-${var.environment}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.deploy.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${local.github_repository}:environment:${var.environment}"
+}
+
+resource "azurerm_role_assignment" "deploy" {
+  scope                = azurerm_resource_group.main.id
+  role_definition_name = "Container Apps Contributor"
+  principal_id         = azurerm_user_assigned_identity.deploy.principal_id
+  principal_type       = "ServicePrincipal"
 }

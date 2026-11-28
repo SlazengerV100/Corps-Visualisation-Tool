@@ -8,6 +8,11 @@ output "data_share_name" {
   value       = azurerm_storage_share.data.name
 }
 
+output "deploy_client_id" {
+  description = "Client ID of the identity GitHub Actions deploys as, for the environment's AZURE_CLIENT_ID variable."
+  value       = azurerm_user_assigned_identity.deploy.client_id
+}
+
 output "app_url" {
   description = "Public URL of the container app, reachable only from the allowed IP ranges."
   value       = "https://${azurerm_container_app.main.ingress[0].fqdn}"
