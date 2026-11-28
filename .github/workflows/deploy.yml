@@ -32,17 +32,17 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - env:
+      - name: Update the container app's image
+        env:
           ENVIRONMENT: ${{ inputs.environment }}
           SHA: ${{ inputs.sha }}
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit SHA: $SHA"; exit 1; }
           az containerapp update \
             --name "ca-corpsinsights-$ENVIRONMENT" \
             --resource-group "rg-corpsinsights-$ENVIRONMENT" \
