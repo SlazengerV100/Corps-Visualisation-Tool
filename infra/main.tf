@@ -13,7 +13,7 @@ provider "azurerm" {
   features {}
   tenant_id                      = var.tenant_id
   subscription_id                = var.subscription_id
-  resource_providers_to_register = ["Microsoft.App"]
+  resource_providers_to_register = ["Microsoft.App", "Microsoft.ManagedIdentity"]
 }
 
 locals {
@@ -56,6 +56,11 @@ resource "azurerm_container_app_environment" "main" {
   name                = "cae-${local.workload}-${var.environment}"
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
+
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app_environment_storage" "data" {
@@ -72,6 +77,7 @@ resource "azurerm_container_app" "main" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
 
   template {
     min_replicas = 0
