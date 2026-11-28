@@ -7,6 +7,12 @@ terraform {
       version = "~> 5.10"
     }
   }
+
+  backend "azurerm" {
+    container_name   = "tfstate"
+    key              = "corpsinsights.tfstate"
+    use_azuread_auth = true
+  }
 }
 
 provider "azurerm" {
