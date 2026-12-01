@@ -12,6 +12,11 @@ import {
   Select,
   MenuItem,
   IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import MetricChart from './MetricChart.tsx';
@@ -142,6 +147,145 @@ const SimilarCorpsList = ({ matches, window }: { matches: Match[], window: numbe
     })}
   </Box>
 )
+
+interface LocalArea {
+  year: number
+  population: number
+  community: number
+  worship: number | null
+  engagement: number | null
+  areas: { name: string, population: number, reach: number, share: number }[]
+  ageGroups: { label: string, value: number }[]
+  trend: { year: number, community: number }[]
+}
+
+/**
+ * The corps' latest local area from Stats NZ data: the areas in it, their population by age group and the population trend
+ */
+const LocalAreaSection = ({ corps }: { corps: Corps }) => {
+  // Undefined while this corps' local area loads, null when it has none
+  const [loaded, setLoaded] = useState<{ corpsId: string, localArea: LocalArea | null } | null>(null)
+  const localArea = loaded?.corpsId === corps.id ? loaded.localArea : undefined
+
+  useEffect(() => {
+    const fetchLocalArea = async () => {
+      try {
+        const response = await fetch(`/api/corps/${corps.id}/local-area`)
+        setLoaded({ corpsId: corps.id, localArea: response.ok ? await response.json() : null })
+      } catch {
+        console.error('Failed to fetch the local area')
+        setLoaded({ corpsId: corps.id, localArea: null })
+      }
+    }
+
+    void fetchLocalArea()
+  }, [corps])
+
+  const trend = useMemo(
+    () => (localArea?.trend ?? []).map(point => ({ year: point.year, metric: point.community, financialYear: financialYearLabel(point.year) })),
+    [localArea]
+  )
+
+  if (localArea === undefined) {
+    return <CircularProgress size={24} />
+  }
+  if (!localArea) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        This corps has no local area: Stats NZ population data covers New Zealand corps only.
+      </Typography>
+    )
+  }
+
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 4, rowGap: 1, mb: 2 }}>
+        <Box>
+          <Typography variant="h5">{localArea.community.toLocaleString('en-NZ')}</Typography>
+          <Typography variant="caption" color="text.secondary">people in its community</Typography>
+        </Box>
+        <Box>
+          <Typography variant="h5">{localArea.engagement && localArea.worship ? `1 in ${Math.ceil(localArea.community / localArea.worship).toLocaleString('en-NZ')}` : '–'}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            engagement{localArea.worship === null ? '' : `: ${Math.round(localArea.worship)} at worship`}
+          </Typography>
+        </Box>
+      </Box>
+      <Typography variant="body2" sx={{ mb: 1 }}>
+        At 30 June {localArea.year}, {localArea.population.toLocaleString('en-NZ')} people across {localArea.areas.length === 1 ? '1 area' : `${localArea.areas.length} areas`} live nearer this corps than any other; an area split between corps counts only the share living nearest this one.
+        Everyone in the corps' own area counts; further away, people count by the share of New Zealanders who travel that far to work (2023 Census).
+      </Typography>
+      {/* The areas sit beside the age profile and trend when the panel is wide enough, otherwise above them */}
+      <Box sx={{ containerType: 'inline-size' }}>
+        <Box
+          sx={{
+            display: 'grid',
+            columnGap: 4,
+            gridTemplateColumns: { '@': 'minmax(0, 1fr)', '@md': 'minmax(0, 2fr) minmax(0, 1fr)' },
+            gridTemplateAreas: { '@': '"areas" "profile"', '@md': '"profile areas"' },
+          }}
+        >
+          <Table size="small" sx={{ gridArea: 'areas', alignSelf: 'start', mb: 2 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Area</TableCell>
+                <TableCell align="right">Share</TableCell>
+                <TableCell align="right">People reached</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {localArea.areas.map(area => (
+                <TableRow key={area.name}>
+                  <TableCell>{area.name}</TableCell>
+                  <TableCell align="right">{area.share < 1 ? `${Math.round(area.share * 100)}%` : 'All'}</TableCell>
+                  <TableCell align="right">{Math.round(area.reach * 100)}%</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          <Box sx={{ gridArea: 'profile', minWidth: 0 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
+              Age profile
+            </Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr max-content', columnGap: 2, rowGap: 0.5, alignItems: 'center', mb: 2 }}>
+              {localArea.ageGroups.map(group => {
+                const share = localArea.community ? group.value / localArea.community : 0
+                return (
+                  <React.Fragment key={group.label}>
+                    <Typography variant="body2">{group.label}</Typography>
+                    <Box sx={{ height: 12, width: `${share * 100}%`, bgcolor: 'primary.main', borderRadius: 1 }} />
+                    <Typography variant="body2" color="text.secondary">{Math.round(share * 100)}%</Typography>
+                  </React.Fragment>
+                )
+              })}
+            </Box>
+
+            <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
+              Community trend
+            </Typography>
+            <Box sx={{ height: 200, width: '100%' }}>
+              <MetricChart
+                data={trend}
+                projected={noProjection}
+                matches={noMatchLines}
+                timeRange="allTime"
+                selectedMetric="localAreaPopulation"
+                unit="people"
+                firstYear={localArea.trend[0].year}
+                lastYear={localArea.trend[localArea.trend.length - 1].year}
+                height={200}
+              />
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+              Each year counts the community as it was then, from the corps open that year. Sources: Stats NZ subnational population estimates and 2023 Census travel to work, CC BY 4.0.
+            </Typography>
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
 
 /**
  * Details and metric history of one corps, with a button to close them
@@ -319,6 +463,13 @@ const CorpsDetails = ({ corps, onClose }: { corps: Corps, onClose: () => void })
       <Typography variant="body1" sx={{ mb: 2 }}>
         {[corps.address, corps.city].filter(Boolean).join(', ')}
       </Typography>
+
+      <Divider sx={{ my: 2 }} />
+
+      <Typography variant="h6" gutterBottom>
+        Local Area
+      </Typography>
+      <LocalAreaSection corps={corps} />
 
       <Divider sx={{ my: 2 }} />
 

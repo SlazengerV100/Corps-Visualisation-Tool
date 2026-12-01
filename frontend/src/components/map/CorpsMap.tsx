@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
+import type { FeatureCollection } from 'geojson'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useTheme } from '@mui/material/styles'
+import GlobalStyles from '@mui/material/GlobalStyles'
 import type { Corps } from './CorpsDetails.tsx'
 
 const corpsZoom = 10
@@ -22,6 +24,25 @@ const defaultIcon = pinIcon('blue')
 const selectedIcon = pinIcon('red')
 const closedIcon = pinIcon('grey')
 
+interface LocalAreaBoundary {
+    areas: { name: string, population: number, reach: number, share: number, boundary: number[][][][] }[]
+}
+
+const toFeatures = ({ areas }: LocalAreaBoundary): FeatureCollection => ({
+    type: 'FeatureCollection',
+    features: areas.map(({ name, population, reach, share, boundary }) => ({
+        type: 'Feature',
+        properties: { name, population, reach, share },
+        geometry: { type: 'MultiPolygon', coordinates: boundary }
+    }))
+})
+
+const percent = (share: number) => `${Math.round(share * 100)}%`
+
+// Areas only show a tooltip on hover, so clicking one neither focuses it, drawing the browser's outline, nor shows a pointer
+const areaClass = 'map-area'
+const areaStyles = <GlobalStyles styles={{ [`.leaflet-container path.${areaClass}`]: { cursor: 'inherit', outline: 'none' } }} />
+
 /**
  * Map fitted to the corps given, that zooms in to the selected one when further out, and otherwise only pans to keep it in view
  */
@@ -34,6 +55,26 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
     const theme = useTheme()
     const mapRef = useRef<L.Map | null>(null)
     const [today] = useState(() => new Date())
+    const [hoveredCorps, setHoveredCorps] = useState<Corps | null>(null)
+    // Each corps' local area, fetched the first time it is hovered or selected; null when it has none
+    const [localAreas, setLocalAreas] = useState<Map<string, FeatureCollection | null>>(new Map())
+    const highlighted = hoveredCorps ?? selectedCorps
+    const highlightedArea = highlighted ? localAreas.get(highlighted.id) : undefined
+
+    useEffect(() => {
+        if (!highlighted || localAreas.has(highlighted.id)) return
+        const { id } = highlighted
+        const fetchLocalArea = async () => {
+            try {
+                const response = await fetch(`/api/corps/${id}/local-area/boundary`)
+                const features = response.ok ? toFeatures(await response.json()) : null
+                setLocalAreas(previous => new Map(previous).set(id, features))
+            } catch {
+                console.error(`Failed to fetch the local area of corps ${id}`)
+            }
+        }
+        void fetchLocalArea()
+    }, [highlighted, localAreas])
 
     useEffect(() => {
         const map = mapRef.current
@@ -74,10 +115,22 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
             zoom={6}
             style={{ height: '100%' }}
         >
+            {areaStyles}
             <TileLayer
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Local areas from <a href="https://www.stats.govt.nz/">Stats NZ</a> data, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'
             />
+            {highlighted && highlightedArea && (
+                <GeoJSON
+                    key={highlighted.id}
+                    data={highlightedArea}
+                    style={{ color: theme.palette.primary.main, weight: 2, opacity: 1, fillOpacity: 0.3, className: areaClass }}
+                    onEachFeature={(feature, layer) => layer.bindTooltip(
+                        `${feature.properties.name}: ${feature.properties.share < 1 ? `${percent(feature.properties.share)} shared, ` : ''}${feature.properties.population.toLocaleString('en-NZ')} people, ${percent(feature.properties.reach)} reached`,
+                        { sticky: true }
+                    )}
+                />
+            )}
             {corpsData.map((corps) => (
                 <Marker
                     key={corps.id}
@@ -90,9 +143,11 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
                             e.target.openPopup()
                         },
                         mouseover: (e) => {
+                            setHoveredCorps(corps)
                             e.target.openPopup()
                         },
                         mouseout: (e) => {
+                            setHoveredCorps(null)
                             e.target.closePopup()
                         }
                     }}

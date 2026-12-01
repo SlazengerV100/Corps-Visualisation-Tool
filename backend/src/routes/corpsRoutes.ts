@@ -34,5 +34,15 @@ export function createCorpsRoutes(insights: CorpsInsights): express.Router {
         res.json(insights.projection(req.params.centreId, window === undefined ? undefined : parseInt(window, 10)))
     })
 
+    // Get a corps' local area and its population, for one financial year or the latest
+    router.get('/:centreId/local-area', (req, res) => {
+        res.json(insights.localArea(req.params.centreId, parseYear(req.query.year)))
+    })
+
+    // Get the boundaries of a corps' local area, for one financial year or the latest
+    router.get('/:centreId/local-area/boundary', (req, res) => {
+        res.json(insights.localAreaBoundary(req.params.centreId, parseYear(req.query.year)))
+    })
+
     return router
 }

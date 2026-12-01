@@ -5,7 +5,11 @@ import { defaultWindowYears, isProjected, projectFromSimilarCorps, trendIndex, w
 import type { MissionRepository } from '../repositories/mission/MissionRepository.ts'
 import type { FinanceRepository } from '../repositories/finance/FinanceRepository.ts'
 import type { CorpsDirectoryRepository } from '../repositories/directory/CorpsDirectoryRepository.ts'
+import type { StatisticalAreaRepository } from '../repositories/area/StatisticalAreaRepository.ts'
+import { getOrCreate } from '../repositories/csv.ts'
 import type { Catalogue } from '../models/Catalogue.ts'
+import type { LocalArea, LocalAreaBoundary } from '../models/LocalArea.ts'
+import type { AgeGroup, LatLng, StatisticalArea } from '../models/StatisticalArea.ts'
 import type { RegionalCorps } from '../models/Corps.ts'
 import type { FinancialYear } from '../models/FinancialYear.ts'
 import type { Granularity, MetricDefinition, MetricName, Unit } from '../models/Metric.ts'
@@ -31,6 +35,17 @@ const PACIFIC_COUNTRIES = new Set(['Fiji', 'Samoa', 'Tonga'])
 
 const regionOf = (country: string) => PACIFIC_COUNTRIES.has(country) ? 'Pacific' : country
 
+const EARTH_RADIUS_KM = 6371
+
+// Great-circle distance
+const distanceKm = (a: LatLng, b: LatLng) => {
+    const [lat1, lat2] = [a.lat, b.lat].map(lat => lat * Math.PI / 180)
+    const dLat = lat2 - lat1
+    const dLng = (b.lng - a.lng) * Math.PI / 180
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h))
+}
+
 /**
  * Combines the mission, finance and directory repositories into the views the API serves, computed once at construction.
  */
@@ -40,8 +55,11 @@ export class CorpsInsights {
     private readonly catalogueView: Catalogue
     private readonly mappableCorps: RegionalCorps[]
     private readonly projectionsByWindow: Map<number, Map<string, Projection>>
+    private readonly localAreasByYear: Map<FinancialYear, Map<string, { repository: StatisticalAreaRepository, areas: { area: StatisticalArea, reach: number, share: number }[] }>>
+    private readonly localAreaYears: FinancialYear[]
+    private readonly localAreaViews: Map<string, Map<FinancialYear, LocalArea>>
 
-    constructor(mission: MissionRepository, finance: FinanceRepository, directory: CorpsDirectoryRepository) {
+    constructor(mission: MissionRepository, finance: FinanceRepository, directory: CorpsDirectoryRepository, areaRepositories: StatisticalAreaRepository[]) {
         const monthlyAverage = (indicator: MissionIndicator): YearlyFigure => (centreId, year) => {
             const points = mission.monthly(centreId, year, indicator)
             return points.length ? points.reduce((sum, p) => sum + p.metric, 0) / points.length : null
@@ -214,6 +232,154 @@ export class CorpsInsights {
         this.mappableCorps = directory.all()
             .filter(c => c.lat !== null && c.lng !== null)
             .map(c => ({ ...c, region: regionOf(c.country) }))
+
+        // A corps opens with its first figure in any metric
+        const firstYearById = new Map<string, FinancialYear>()
+        for (const { yearlyByCorps } of this.metrics.values()) {
+            for (const [id, points] of yearlyByCorps) {
+                firstYearById.set(id, Math.min(firstYearById.get(id) ?? points[0].year, points[0].year))
+            }
+        }
+
+        this.localAreasByYear = new Map()
+        for (const repository of areaRepositories) {
+            const areas = repository.areas()
+            const centres = new Map(areas.map(area => [area.id, area.centre]))
+            const cellsByArea = new Map(areas.map(area => [area.id, repository.cells(area.id)]))
+            // How far people travel to work, between the same area centres distances are measured from
+            const trips = repository.commuterFlows()
+                .flatMap(flow => {
+                    const [from, to] = [centres.get(flow.from), centres.get(flow.to)]
+                    return from && to ? [{ distance: distanceKm(from, to), people: flow.people }] : []
+                })
+                .toSorted((a, b) => a.distance - b.distance)
+            const tripDistances = trips.map(trip => trip.distance)
+            const peopleWithin: number[] = []
+            trips.reduce((sum, trip) => {
+                peopleWithin.push(sum + trip.people)
+                return sum + trip.people
+            }, 0)
+            const travellers = peopleWithin.at(-1) ?? 0
+            // The share of commuters who travel further than a distance
+            const reachAt = (distance: number) => {
+                let [low, high] = [0, tripDistances.length]
+                while (low < high) {
+                    const middle = (low + high) >> 1
+                    if (tripDistances[middle] <= distance) {
+                        low = middle + 1
+                    } else {
+                        high = middle
+                    }
+                }
+                return travellers ? (travellers - (low ? peopleWithin[low - 1] : 0)) / travellers : 0
+            }
+
+            const located = directory.all().flatMap(corps => {
+                const firstYear = firstYearById.get(corps.id)
+                if (corps.country !== repository.country || corps.lat === null || corps.lng === null || firstYear === undefined) {
+                    return []
+                }
+                const point = { lat: corps.lat, lng: corps.lng }
+                const area = repository.areaAt(point)
+                return area ? [{ corps, point, area, firstYear }] : []
+            })
+            const estimateYears = new Set(repository.years())
+            for (const year of years.filter(y => estimateYears.has(y))) {
+                // Open on 30 June, the date of that year's population estimate
+                const estimateDate = new Date(year, 5, 30)
+                const open = located.filter(({ corps, firstYear }) => firstYear <= year && (corps.closingDate === null || corps.closingDate > estimateDate))
+                const byCorps = getOrCreate(this.localAreasByYear, year, () => new Map())
+                for (const area of areas) {
+                    const population = repository.population(area.id, year)
+                    if (!population || !open.length) {
+                        continue
+                    }
+                    // Where the area's people live, from the grid estimate nearest this year, or its centre when the grid has none
+                    const gridPeople = cellsByArea.get(area.id)?.flatMap(({ centre, estimates }) => {
+                        const nearest = estimates.reduce((best, estimate) => Math.abs(estimate.year - year) < Math.abs(best.year - year) ? estimate : best)
+                        return nearest.value > 0 ? [{ point: centre, weight: nearest.value }] : []
+                    }) ?? []
+                    const people = gridPeople.length ? gridPeople : [{ point: area.centre, weight: 1 }]
+
+                    // Only corps that could be nearest to some of those people, on a plane scaled to the area's latitude
+                    const scale = Math.cos(area.centre.lat * Math.PI / 180)
+                    const xs = people.map(({ point }) => point.lng * scale)
+                    const ys = people.map(({ point }) => point.lat)
+                    const [west, east, south, north] = [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), ys.reduce((a, b) => Math.min(a, b)), ys.reduce((a, b) => Math.max(a, b))]
+                    const bounded = open.map(candidate => {
+                        const [x, y] = [candidate.point.lng * scale, candidate.point.lat]
+                        return {
+                            candidate,
+                            x,
+                            y,
+                            closest: Math.hypot(Math.max(west - x, 0, x - east), Math.max(south - y, 0, y - north)),
+                            furthest: Math.hypot(Math.max(Math.abs(x - west), Math.abs(x - east)), Math.max(Math.abs(y - south), Math.abs(y - north)))
+                        }
+                    })
+                    const limit = bounded.reduce((min, b) => Math.min(min, b.furthest), Infinity)
+                    const candidates = bounded.filter(b => b.closest <= limit)
+
+                    // Each person goes to the corps nearest where they live
+                    const claims = new Map<(typeof open)[number], { weight: number, lat: number, lng: number }>()
+                    for (const { point, weight } of people) {
+                        const [x, y] = [point.lng * scale, point.lat]
+                        const nearest = candidates.reduce((best, b) => (b.x - x) ** 2 + (b.y - y) ** 2 < (best.x - x) ** 2 + (best.y - y) ** 2 ? b : best)
+                        const claim = getOrCreate(claims, nearest.candidate, () => ({ weight: 0, lat: 0, lng: 0 }))
+                        claim.weight += weight
+                        claim.lat += point.lat * weight
+                        claim.lng += point.lng * weight
+                    }
+                    const total = [...claims.values()].reduce((sum, claim) => sum + claim.weight, 0)
+                    for (const [{ corps, point, area: home }, claim] of claims) {
+                        const share = claim.weight / total
+                        if (Math.round(population * share) === 0) {
+                            continue
+                        }
+                        const centre = share === 1 ? area.centre : { lat: claim.lat / claim.weight, lng: claim.lng / claim.weight }
+                        // The corps' own area counts in full; others by the share of commuters who travel that far, as long as at least half do
+                        const reach = home.id === area.id ? 1 : reachAt(distanceKm(centre, point))
+                        if (reach >= 0.5) {
+                            getOrCreate(byCorps, corps.id, () => ({ repository, areas: [] })).areas.push({ area, reach, share })
+                        }
+                    }
+                }
+            }
+        }
+        this.localAreaYears = [...this.localAreasByYear.keys()].toSorted((a, b) => a - b)
+
+        // Estimates are at 30 June, the last day of the financial year named by the same year
+        const worship = this.metrics.get('congregationalWorship')?.yearlyByCorps
+        this.localAreaViews = new Map()
+        const trendById = new Map<string, LocalArea['trend']>()
+        for (const year of this.localAreaYears) {
+            for (const [id, { repository, areas }] of this.localAreasByYear.get(year) ?? []) {
+                const shared = areas.map(({ area, reach, share }) => ({ name: area.name, people: (repository.population(area.id, year) ?? 0) * share, reach, share }))
+                const parts = shared
+                    .map(({ name, people, reach, share }) => ({ name, population: Math.round(people), reach, share }))
+                    .toSorted((a, b) => b.reach - a.reach || a.name.localeCompare(b.name))
+                const population = Math.round(shared.reduce((sum, part) => sum + part.people, 0))
+                const community = Math.round(shared.reduce((sum, part) => sum + part.people * part.reach, 0))
+                const ageGroups = new Map<string, AgeGroup>()
+                for (const { area, reach, share } of areas) {
+                    for (const group of repository.ageGroups(area.id, year)) {
+                        getOrCreate(ageGroups, group.label, () => ({ label: group.label, value: 0 })).value += group.value * reach * share
+                    }
+                }
+                const attendance = worship?.get(id)?.find(point => point.year === year)?.metric ?? null
+                const trend = getOrCreate(trendById, id, () => [])
+                trend.push({ year, community })
+                getOrCreate(this.localAreaViews, id, () => new Map()).set(year, {
+                    year,
+                    population,
+                    community,
+                    worship: attendance,
+                    engagement: attendance !== null && community ? attendance / community : null,
+                    areas: parts,
+                    ageGroups: [...ageGroups.values()].map(group => ({ ...group, value: Math.round(group.value) })),
+                    trend
+                })
+            }
+        }
     }
 
     /**
@@ -285,5 +451,40 @@ export class CorpsInsights {
         }
         const snapshots = year === undefined ? [...this.snapshotsByYear.values()].flat() : this.snapshotsByYear.get(year) ?? []
         return scored ? snapshots.filter(s => s.scores) : snapshots
+    }
+
+    /**
+     * One corps' local area in a financial year, or its latest: the areas, or shares of areas, whose people live nearest it, each with its reach, the community they add up to, its engagement, age groups and trend.
+     * @returns Throws InvalidQueryError for a year without population estimates, NotFoundError when the corps has no local area that year
+     */
+    localArea(centreId: string, year?: FinancialYear): LocalArea {
+        if (outOfRange(this.localAreaYears, year)) {
+            throw new InvalidQueryError(`No local areas for ${year}`)
+        }
+        const byYear = this.localAreaViews.get(centreId)
+        const view = year === undefined ? [...byYear?.values() ?? []].at(-1) : byYear?.get(year)
+        if (!view) {
+            throw new NotFoundError(`Corps ${centreId} has no local area${year === undefined ? '' : ` in ${year}`}`)
+        }
+        return view
+    }
+
+    /**
+     * The boundary of each area in one corps' local area in a financial year, or its latest.
+     * @returns Throws as localArea does
+     */
+    localAreaBoundary(centreId: string, year?: FinancialYear): LocalAreaBoundary {
+        const view = this.localArea(centreId, year)
+        const { repository, areas } = this.localAreasByYear.get(view.year)?.get(centreId) ?? { repository: null, areas: [] }
+        return {
+            year: view.year,
+            areas: areas.map(({ area, reach, share }) => ({
+                name: area.name,
+                population: Math.round((repository?.population(area.id, view.year) ?? 0) * share),
+                reach,
+                share,
+                boundary: repository?.boundary(area.id) ?? []
+            }))
+        }
     }
 }

@@ -3,6 +3,7 @@ import dotenv from 'dotenv'
 import { SamisCsvMissionRepository } from './repositories/mission/SamisCsvMissionRepository.ts'
 import { TechOneCsvFinanceRepository } from './repositories/finance/TechOneCsvFinanceRepository.ts'
 import { AddressListCsvDirectoryRepository } from './repositories/directory/AddressListCsvDirectoryRepository.ts'
+import { StatsNzCsvStatisticalAreaRepository } from './repositories/area/StatsNzCsvStatisticalAreaRepository.ts'
 import { CorpsInsights } from './services/CorpsInsights.ts'
 import { InvalidQueryError } from './services/InvalidQueryError.ts'
 import { NotFoundError } from './services/NotFoundError.ts'
@@ -74,10 +75,11 @@ export async function createInsights(dataFolder: string | undefined): Promise<Co
     if (!dataFolder) {
         throw new Error('DATA_FOLDER environment variable is required')
     }
-    const [mission, finance, directory] = await Promise.all([
+    const [mission, finance, directory, statsNz] = await Promise.all([
         SamisCsvMissionRepository.load(dataFolder),
         TechOneCsvFinanceRepository.load(dataFolder),
-        AddressListCsvDirectoryRepository.load(dataFolder)
+        AddressListCsvDirectoryRepository.load(dataFolder),
+        StatsNzCsvStatisticalAreaRepository.load(dataFolder)
     ])
-    return new CorpsInsights(mission, finance, directory)
+    return new CorpsInsights(mission, finance, directory, [statsNz])
 }

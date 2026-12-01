@@ -1,0 +1,10 @@
+DATAFLOW,YEAR_POPES_SUB_004: Year at 30 June,SEX_POPES_SUB_004: Sex,AGE_POPES_SUB_004: Age,AREA_POPES_SUB_004: Area,OBS_VALUE
+STATSNZ:POPES_SUB_004(1.0),2023: 2023,"3: Total people, sex","999999: Total people, age",100100: Alpha Central,1000
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex","999999: Total people, age",100100: Alpha Central,1200
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex",4: 65 years and over,100100: Alpha Central,200
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex",1: 0-14 years,100100: Alpha Central,250
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex",2: 15-39 years,100100: Alpha Central,350
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex",3: 40-64 years,100100: Alpha Central,400
+STATSNZ:POPES_SUB_004(1.0),2023: 2023,"3: Total people, sex","999999: Total people, age",100200: Alpha East,300
+STATSNZ:POPES_SUB_004(1.0),2024: 2024,"3: Total people, sex","999999: Total people, age",100200: Alpha East,320
+STATSNZ:POPES_SUB_004(1.0),2025: 2025,"3: Total people, sex","999999: Total people, age",100200: Alpha East,
