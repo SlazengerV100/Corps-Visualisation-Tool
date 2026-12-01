@@ -305,9 +305,9 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
 
     chartRef.current = { projectionLayer, xOf, y, floored, addDots }
 
-    // Cleanup function
+    // Remove only this chart's tooltip, leaving any other chart's on the page
     return () => {
-      d3.select('body').selectAll('.tooltip').remove();
+      tooltip.remove();
     };
   }, [data, projected, matches, timeRange, selectedMetric, unit, firstYear, lastYear, height]);
 
