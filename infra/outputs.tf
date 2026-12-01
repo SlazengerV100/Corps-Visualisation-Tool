@@ -13,6 +13,11 @@ output "deploy_client_id" {
   value       = azurerm_user_assigned_identity.deploy.client_id
 }
 
+output "plan_client_id" {
+  description = "Client ID of the identity GitHub Actions plans pull requests as, for the TERRAFORM_PLAN_CLIENT_ID repository variable."
+  value       = azurerm_user_assigned_identity.plan.client_id
+}
+
 output "app_url" {
   description = "Public URL of the container app, reachable only from the allowed IP ranges."
   value       = "https://${azurerm_container_app.main.ingress[0].fqdn}"

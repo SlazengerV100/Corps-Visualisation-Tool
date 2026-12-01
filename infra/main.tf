@@ -206,3 +206,53 @@ resource "azurerm_role_assignment" "deploy" {
   principal_id         = azurerm_user_assigned_identity.deploy.principal_id
   principal_type       = "ServicePrincipal"
 }
+
+resource "azurerm_user_assigned_identity" "plan" {
+  name                = "id-${local.workload}-plan-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+resource "azurerm_federated_identity_credential" "plan" {
+  name                      = "github-pull-request"
+  user_assigned_identity_id = azurerm_user_assigned_identity.plan.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${local.github_repository}:pull_request"
+}
+
+resource "azurerm_role_assignment" "plan_read" {
+  scope                = "/subscriptions/${var.subscription_id}"
+  role_definition_name = "Reader"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_definition" "plan_list_secrets" {
+  name        = "Terraform plan secret reader (${local.workload}-${var.environment})"
+  scope       = azurerm_resource_group.main.id
+  description = "Lists the keys and secrets Terraform reads while refreshing state for a plan."
+
+  permissions {
+    actions = [
+      "Microsoft.Storage/storageAccounts/listKeys/action",
+      "Microsoft.App/containerApps/listSecrets/action",
+    ]
+  }
+
+  assignable_scopes = [azurerm_resource_group.main.id]
+}
+
+resource "azurerm_role_assignment" "plan_list_secrets" {
+  scope              = azurerm_resource_group.main.id
+  role_definition_id = azurerm_role_definition.plan_list_secrets.role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.plan.principal_id
+  principal_type     = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "plan_state" {
+  scope                = "${azurerm_resource_group.main.id}/providers/Microsoft.Storage/storageAccounts/st${local.workload}state${var.environment}/blobServices/default/containers/tfstate"
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
