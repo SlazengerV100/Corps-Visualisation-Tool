@@ -283,29 +283,45 @@ export class CorpsInsights {
                 const area = repository.areaAt(point)
                 return area ? [{ corps, point, area, firstYear }] : []
             })
+            // Every grid cell carries the same estimate years, and each financial year uses the nearest of them
+            const gridYears = [...cellsByArea.values()].find(cells => cells.length)?.[0].estimates.map(estimate => estimate.year) ?? []
+            // Where an area's people live in one grid year, on a plane scaled to its latitude, or its centre when the grid has none
+            const peopleOf = (area: StatisticalArea, gridIndex: number) => {
+                const scale = Math.cos(area.centre.lat * Math.PI / 180)
+                const gridPeople = (cellsByArea.get(area.id) ?? []).flatMap(({ centre, estimates }) => {
+                    const weight = estimates[gridIndex]?.value ?? 0
+                    return weight > 0 ? [{ point: centre, weight }] : []
+                })
+                return (gridPeople.length ? gridPeople : [{ point: area.centre, weight: 1 }]).map(person => ({ ...person, x: person.point.lng * scale, y: person.point.lat }))
+            }
+            // An area's split between corps depends only on its people and the corps that could be nearest them, which rarely change between years
+            const boundsByArea = new Map<string, { scale: number, west: number, east: number, south: number, north: number }>()
+            const claimsByCandidates = new Map<string, { candidate: (typeof located)[number], share: number, reach: number }[]>()
+
             const estimateYears = new Set(repository.years())
             for (const year of years.filter(y => estimateYears.has(y))) {
                 // Open on 30 June, the date of that year's population estimate
                 const estimateDate = new Date(year, 5, 30)
                 const open = located.filter(({ corps, firstYear }) => firstYear <= year && (corps.closingDate === null || corps.closingDate > estimateDate))
+                const gridIndex = gridYears.reduce((best, gridYear, i) => Math.abs(gridYear - year) < Math.abs(gridYears[best] - year) ? i : best, 0)
                 const byCorps = getOrCreate(this.localAreasByYear, year, () => new Map())
                 for (const area of areas) {
                     const population = repository.population(area.id, year)
                     if (!population || !open.length) {
                         continue
                     }
-                    // Where the area's people live, from the grid estimate nearest this year, or its centre when the grid has none
-                    const gridPeople = cellsByArea.get(area.id)?.flatMap(({ centre, estimates }) => {
-                        const nearest = estimates.reduce((best, estimate) => Math.abs(estimate.year - year) < Math.abs(best.year - year) ? estimate : best)
-                        return nearest.value > 0 ? [{ point: centre, weight: nearest.value }] : []
-                    }) ?? []
-                    const people = gridPeople.length ? gridPeople : [{ point: area.centre, weight: 1 }]
+                    const { scale, west, east, south, north } = getOrCreate(boundsByArea, `${area.id}:${gridIndex}`, () => {
+                        const bounds = { scale: Math.cos(area.centre.lat * Math.PI / 180), west: Infinity, east: -Infinity, south: Infinity, north: -Infinity }
+                        for (const { x, y } of peopleOf(area, gridIndex)) {
+                            bounds.west = Math.min(bounds.west, x)
+                            bounds.east = Math.max(bounds.east, x)
+                            bounds.south = Math.min(bounds.south, y)
+                            bounds.north = Math.max(bounds.north, y)
+                        }
+                        return bounds
+                    })
 
-                    // Only corps that could be nearest to some of those people, on a plane scaled to the area's latitude
-                    const scale = Math.cos(area.centre.lat * Math.PI / 180)
-                    const xs = people.map(({ point }) => point.lng * scale)
-                    const ys = people.map(({ point }) => point.lat)
-                    const [west, east, south, north] = [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), ys.reduce((a, b) => Math.min(a, b)), ys.reduce((a, b) => Math.max(a, b))]
+                    // Only corps that could be nearest to some of those people
                     const bounded = open.map(candidate => {
                         const [x, y] = [candidate.point.lng * scale, candidate.point.lat]
                         return {
@@ -319,27 +335,29 @@ export class CorpsInsights {
                     const limit = bounded.reduce((min, b) => Math.min(min, b.furthest), Infinity)
                     const candidates = bounded.filter(b => b.closest <= limit)
 
-                    // Each person goes to the corps nearest where they live
-                    const claims = new Map<(typeof open)[number], { weight: number, lat: number, lng: number }>()
-                    for (const { point, weight } of people) {
-                        const [x, y] = [point.lng * scale, point.lat]
-                        const nearest = candidates.reduce((best, b) => (b.x - x) ** 2 + (b.y - y) ** 2 < (best.x - x) ** 2 + (best.y - y) ** 2 ? b : best)
-                        const claim = getOrCreate(claims, nearest.candidate, () => ({ weight: 0, lat: 0, lng: 0 }))
-                        claim.weight += weight
-                        claim.lat += point.lat * weight
-                        claim.lng += point.lng * weight
-                    }
-                    const total = [...claims.values()].reduce((sum, claim) => sum + claim.weight, 0)
-                    for (const [{ corps, point, area: home }, claim] of claims) {
-                        const share = claim.weight / total
-                        if (Math.round(population * share) === 0) {
-                            continue
+                    const claimed = getOrCreate(claimsByCandidates, `${area.id}:${gridIndex}:${candidates.map(b => b.candidate.corps.id).join()}`, () => {
+                        // Each person goes to the corps nearest where they live
+                        const claims = new Map<(typeof located)[number], { weight: number, lat: number, lng: number }>()
+                        for (const { point, weight, x, y } of peopleOf(area, gridIndex)) {
+                            const nearest = candidates.reduce((best, b) => (b.x - x) ** 2 + (b.y - y) ** 2 < (best.x - x) ** 2 + (best.y - y) ** 2 ? b : best)
+                            const claim = getOrCreate(claims, nearest.candidate, () => ({ weight: 0, lat: 0, lng: 0 }))
+                            claim.weight += weight
+                            claim.lat += point.lat * weight
+                            claim.lng += point.lng * weight
                         }
-                        const centre = share === 1 ? area.centre : { lat: claim.lat / claim.weight, lng: claim.lng / claim.weight }
-                        // The corps' own area counts in full; others by the share of commuters who travel that far, as long as at least half do
-                        const reach = home.id === area.id ? 1 : reachAt(distanceKm(centre, point))
-                        if (reach >= 0.5) {
-                            getOrCreate(byCorps, corps.id, () => ({ repository, areas: [] })).areas.push({ area, reach, share })
+                        const total = [...claims.values()].reduce((sum, claim) => sum + claim.weight, 0)
+                        return [...claims].map(([candidate, claim]) => {
+                            const share = claim.weight / total
+                            const centre = share === 1 ? area.centre : { lat: claim.lat / claim.weight, lng: claim.lng / claim.weight }
+                            // The corps' own area counts in full; others by the share of commuters who travel that far
+                            const reach = candidate.area.id === area.id ? 1 : reachAt(distanceKm(centre, candidate.point))
+                            return { candidate, share, reach }
+                        })
+                    })
+                    for (const { candidate, share, reach } of claimed) {
+                        // Kept only while at least half of commuters travel that far
+                        if (Math.round(population * share) !== 0 && reach >= 0.5) {
+                            getOrCreate(byCorps, candidate.corps.id, () => ({ repository, areas: [] })).areas.push({ area, reach, share })
                         }
                     }
                 }
