@@ -15,7 +15,8 @@
 
 ## Secrets and state
 
-- State is local to the maintainer's machine, one per workspace, and holds the storage account keys. Never force-add a gitignored file.
+- State lives in each environment's own state storage account, `stcorpsinsightsstate<environment>`, in the environment's resource group. The maintainer creates it in the Azure portal, and Terraform doesn't manage it. Initialise with `-backend-config=<environment>.backend.hcl`, and `-reconfigure` when switching environment.
+- State holds the data storage account's keys. Never write it to the repository, and never force-add a gitignored file.
 - The repository is public, so be aware of this whenever handling secrets.
 
 ## Cost

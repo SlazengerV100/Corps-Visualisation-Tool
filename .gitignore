@@ -9,5 +9,7 @@ infra/.terraform
 infra/*.tfstate*
 infra/*.tfvars
 !infra/example.tfvars
+infra/*.backend.hcl
+!infra/example.backend.hcl
 infra/tfplan
 .DS_Store
