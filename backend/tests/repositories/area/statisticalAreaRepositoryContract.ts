@@ -74,11 +74,11 @@ export function describeStatisticalAreaRepositoryContract(loadRepository: () => 
         })
 
         describe('cells', () => {
-            test('should return the population cells inside an area', () => {
-                const [cell] = repository.cells('100200')
-                expect(cell.centre.lat).toBeCloseTo(-35.1, 4)
-                expect(cell.centre.lng).toBeCloseTo(173.3, 4)
-                expect(cell.estimates).toEqual([{ year: 2023, value: 2 }, { year: 2024, value: 3 }])
+            test('should return the population cells inside an area, leaving out those without a centre and counting suppressed figures as none', () => {
+                expect(repository.cells('100200')).toEqual([{
+                    centre: { lat: -35.1, lng: 173.3 },
+                    estimates: [{ year: 2013, value: 2 }, { year: 2018, value: 0 }, { year: 2023, value: 3 }]
+                }])
             })
 
             test('should return no cells for an area without any', () => {

@@ -8,10 +8,9 @@ const BOUNDARIES_FILE = 'SA2 boundaries.csv'
 const CENTRES_FILE = 'SA2 centres.csv'
 const ESTIMATES_FILE = 'SA2 population estimates.csv'
 const TRAVEL_TO_WORK_FILE = 'Travel to work.csv'
-const POPULATION_GRID_FILE = 'new-zealand-estimated-resident-population-grid-250-metre.csv'
-
-// NZTM2000 projection parameters, on the GRS80 ellipsoid, as published by LINZ
-const NZTM = { semiMajorAxis: 6378137, flattening: 1 / 298.257222101, centralMeridian: 173, scaleFactor: 0.9996, falseEasting: 1600000, falseNorthing: 10000000 }
+const SA1_GEOGRAPHIES_FILE = 'SA1 higher geographies.csv'
+const SA1_CENTRES_FILE = 'SA1 centres.csv'
+const SA1_POPULATION_FILE = 'SA1 population.csv'
 
 const TOTAL_AGE = '999999'
 
@@ -44,31 +43,6 @@ const parseWkt = (wkt: string): Shape => {
             return ring
         }))
     return { polygons, bbox }
-}
-
-// Inverse transverse Mercator, after Snyder's Map Projections: A Working Manual
-const fromNztm = (easting: number, northing: number): LatLng => {
-    const { semiMajorAxis: a, flattening: f, centralMeridian, scaleFactor: k0, falseEasting, falseNorthing } = NZTM
-    const e2 = 2 * f - f * f
-    const ep2 = e2 / (1 - e2)
-    const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2))
-    const mu = (northing - falseNorthing) / k0 / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256))
-    const phi1 = mu
-        + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu)
-        + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
-        + (151 * e1 ** 3 / 96) * Math.sin(6 * mu)
-        + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu)
-    const [sin1, cos1, tan1] = [Math.sin(phi1), Math.cos(phi1), Math.tan(phi1)]
-    const c1 = ep2 * cos1 ** 2
-    const t1 = tan1 ** 2
-    const n1 = a / Math.sqrt(1 - e2 * sin1 ** 2)
-    const r1 = a * (1 - e2) / (1 - e2 * sin1 ** 2) ** 1.5
-    const d = (easting - falseEasting) / (n1 * k0)
-    const lat = phi1 - (n1 * tan1 / r1) * (d ** 2 / 2
-        - (5 + 3 * t1 + 10 * c1 - 4 * c1 ** 2 - 9 * ep2) * d ** 4 / 24
-        + (61 + 90 * t1 + 298 * c1 + 45 * t1 ** 2 - 252 * ep2 - 3 * c1 ** 2) * d ** 6 / 720)
-    const lng = (d - (1 + 2 * t1 + c1) * d ** 3 / 6 + (5 - 2 * c1 + 28 * t1 - 3 * c1 ** 2 + 8 * ep2 + 24 * t1 ** 2) * d ** 5 / 120) / cos1
-    return { lat: lat * 180 / Math.PI, lng: centralMeridian + lng * 180 / Math.PI }
 }
 
 const contains = ({ polygons, bbox }: Shape, { lat, lng }: LatLng) => {
@@ -120,7 +94,7 @@ const readColumns = async <K extends string>(filePath: string, patterns: Record<
 }
 
 /**
- * StatisticalAreaRepository backed by Stats NZ's SA2 boundaries and centres, travel to work, population estimates and population grid.
+ * StatisticalAreaRepository backed by Stats NZ's SA2 boundaries and centres, travel to work and population estimates, with SA1 centres and census populations as its cells.
  */
 export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepository {
     readonly country = 'New Zealand'
@@ -151,7 +125,9 @@ export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepos
         const flows: CommuterFlow[] = []
         const populationByArea = new Map<string, Map<number, number>>()
         const ageGroupsByCode = new Map<string, Map<number, Map<string, AgeGroup>>>()
-        const gridCells: { easting: number, northing: number, cell: PopulationCell }[] = []
+        const areaOfSa1 = new Map<string, string>()
+        const sa1Centres = new Map<string, LatLng>()
+        const sa1Estimates = new Map<string, PopulationCell['estimates']>()
 
         await settleReads([
             readColumns(file(BOUNDARIES_FILE), { id: /^SA2\d{4}_V1_00$/, shape: /^shape$/i }, column => {
@@ -184,44 +160,28 @@ export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepos
                     getOrCreate(getOrCreate(ageGroupsByCode, area, () => new Map()), year, () => new Map()).set(age, { label: labelOf(column('age')), value })
                 }
             }),
-            // One column of estimates per year, so the columns are found from the headers rather than by readColumns
-            (async () => {
-                const gridFile = file(POPULATION_GRID_FILE)
-                let yearColumns: [string, number][] | null = null
-                await eachCsvRow(gridFile, row => {
-                    yearColumns ??= Object.keys(row).flatMap(header => {
-                        const year = /^PopEst(\d{4})$/.exec(header)?.[1]
-                        return year ? [[header, parseInt(year, 10)] as [string, number]] : []
-                    })
-                    const [easting, northing] = [Number(row.CENTROID_X), Number(row.CENTROID_Y)]
-                    gridCells.push({
-                        easting,
-                        northing,
-                        cell: {
-                            centre: fromNztm(easting, northing),
-                            estimates: yearColumns.map(([header, year]) => ({ year, value: Number(row[header]) || 0 }))
-                        }
-                    })
-                })
-                if (!(yearColumns as [string, number][] | null)?.length || gridCells.some(({ easting, northing }) => Number.isNaN(easting) || Number.isNaN(northing))) {
-                    throw new Error(`${gridFile} has no CENTROID_X, CENTROID_Y and PopEst year columns`)
-                }
-            })()
+            readColumns(file(SA1_GEOGRAPHIES_FILE), { sa1: /^SA1\d{4}_V1_00$/, area: /^SA2\d{4}_V1_00$/ }, column => {
+                areaOfSa1.set(column('sa1'), column('area'))
+            }),
+            readColumns(file(SA1_CENTRES_FILE), { sa1: /^SA1\d{4}_V1_00$/, lat: /^LATITUDE$/, lng: /^LONGITUDE$/ }, column => {
+                sa1Centres.set(column('sa1'), { lat: Number(column('lat')), lng: Number(column('lng')) })
+            }),
+            // Stats NZ's SA1 totals by topic name the 2013, 2018 and 2023 census usually resident population counts VAR_1_1 to VAR_1_3
+            readColumns(file(SA1_POPULATION_FILE), { sa1: /^SA1\d{4}_V1_00$/, census2013: /^VAR_1_1$/, census2018: /^VAR_1_2$/, census2023: /^VAR_1_3$/ }, column => {
+                const counts: [number, string][] = [[2013, column('census2013')], [2018, column('census2018')], [2023, column('census2023')]]
+                // Suppressed counts are written as negative numbers
+                sa1Estimates.set(column('sa1'), counts.map(([year, count]) => ({ year, value: Math.max(Number(count) || 0, 0) })))
+            })
         ])
 
-        // Walking the grid column by column, a cell usually shares an area with the one south of it or, failing that, west of it
-        const shapeList = [...shapes]
+        // Each SA1 lies wholly in one SA2, so its centre and census counts place the SA2's people
         const cellsByArea = new Map<string, PopulationCell[]>()
-        const matchByNorthing = new Map<number, [string, Shape]>()
-        let last: [string, Shape] | undefined
-        for (const { northing, cell } of gridCells.toSorted((a, b) => a.easting - b.easting || a.northing - b.northing)) {
-            const west = matchByNorthing.get(northing)
-            const match = [last, west].find(guess => guess && contains(guess[1], cell.centre)) ?? shapeList.find(([, shape]) => contains(shape, cell.centre))
-            if (match) {
-                getOrCreate(cellsByArea, match[0], () => []).push(cell)
-                matchByNorthing.set(northing, match)
+        for (const [sa1, centre] of sa1Centres) {
+            const area = areaOfSa1.get(sa1)
+            const estimates = sa1Estimates.get(sa1)
+            if (area !== undefined && estimates !== undefined) {
+                getOrCreate(cellsByArea, area, () => []).push({ centre, estimates })
             }
-            last = match
         }
 
         const areasById = new Map([...centres].map(([id, { name, centre }]) => [id, { id, name, centre }]))
