@@ -6,6 +6,7 @@ import { calculateGrowth, calculateSustainability } from '../../src/utils/calcul
 import { FakeMissionRepository } from '../fakes/FakeMissionRepository.ts'
 import { FakeFinanceRepository } from '../fakes/FakeFinanceRepository.ts'
 import { FakeCorpsDirectoryRepository } from '../fakes/FakeCorpsDirectoryRepository.ts'
+import { FakeStatisticalAreaRepository } from '../fakes/FakeStatisticalAreaRepository.ts'
 import type { MissionIndicators } from '../../src/models/MissionIndicator.ts'
 
 const alpha = { id: '100001', name: 'Alpha Corps' }
@@ -28,6 +29,8 @@ const alphaListing = {
     lng: 173.2,
     population: [{ year: 2024, value: 1200 }]
 }
+
+const cell = (lng: number, value: number) => ({ centre: { lat: -41, lng }, estimates: [{ year: 2024, value }] })
 
 const insights = new CorpsInsights(
     new FakeMissionRepository({
@@ -61,7 +64,8 @@ const insights = new CorpsInsights(
     }),
     new FakeCorpsDirectoryRepository({
         corps: [alphaListing, { ...alphaListing, ...beta, country: 'Fiji', lat: null, lng: null, population: [] }]
-    })
+    }),
+    []
 )
 
 describe('CorpsInsights', () => {
@@ -225,6 +229,49 @@ describe('CorpsInsights', () => {
 
         test('should reject a year outside the snapshot years', () => {
             expect(() => insights.snapshots({ year: 2030 })).toThrow(InvalidQueryError)
+        })
+    })
+
+    describe('localArea', () => {
+        const west = { ...alphaListing, id: '200001', name: 'West Corps', lat: -41, lng: 174 }
+        const east = { ...alphaListing, id: '200002', name: 'East Corps', lat: -41, lng: 174.2 }
+        const area = (id: string, name: string, lng: number, population: number, cells: ReturnType<typeof cell>[], contains: { lat: number, lng: number }[] = []) =>
+            ({ id, name, centre: { lat: -41, lng }, contains, population: { 2024: population }, cells })
+        const shared = new CorpsInsights(
+            new FakeMissionRepository({
+                corps: [west, east],
+                yearly: { [west.id]: { 2024: indicators(50, 0, null, null) }, [east.id]: { 2024: indicators(30, 0, null, null) } }
+            }),
+            new FakeFinanceRepository({ corps: [] }),
+            new FakeCorpsDirectoryRepository({ corps: [west, east] }),
+            [new FakeStatisticalAreaRepository({
+                areas: [
+                    area('1', 'West Central', 174, 1000, [cell(174, 10)], [west]),
+                    area('2', 'East Central', 174.2, 2000, [cell(174.2, 10)], [east]),
+                    area('3', 'Between', 174.1001, 4000, [cell(174.05, 3), cell(174.15, 1)]),
+                    area('4', 'Unmapped', 174.19, 500, []),
+                    area('5', 'Far', 174.5, 800, [cell(174.5, 10)])
+                ],
+                // About 0.8 km, 8 km and 17 km, so a quarter of commuters travel no further than 0.8 km and none beyond 17 km
+                flows: [{ from: '4', to: '2', people: 5 }, { from: '1', to: '3', people: 10 }, { from: '1', to: '2', people: 5 }]
+            })]
+        )
+
+        test('should share an area between corps by where its people live nearest each', () => {
+            expect(shared.localArea(west.id, 2024).areas).toEqual([
+                { name: 'West Central', population: 1000, reach: 1, share: 1 },
+                { name: 'Between', population: 3000, reach: 0.75, share: 0.75 }
+            ])
+            expect(shared.localArea(east.id, 2024).areas).toEqual([
+                { name: 'East Central', population: 2000, reach: 1, share: 1 },
+                { name: 'Between', population: 1000, reach: 0.75, share: 0.25 },
+                { name: 'Unmapped', population: 500, reach: 0.75, share: 1 }
+            ])
+        })
+
+        test('should leave an area unreached when its nearest corps is further than at least half of commuters travel', () => {
+            expect(shared.localArea(east.id, 2024).areas.map(a => a.name)).not.toContain('Far')
+            expect(shared.localArea(east.id, 2024).community).toBe(3125)
         })
     })
 })

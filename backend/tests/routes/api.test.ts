@@ -103,6 +103,41 @@ describe('API', () => {
         })
     })
 
+    describe('GET /api/corps/:centreId/local-area', () => {
+        test('should return the latest local area, counting other areas by the share of commuters who travel that far', async () => {
+            const res = await request(app).get('/api/corps/100001/local-area')
+            expect(res.status).toBe(200)
+            expect(res.body).toMatchObject({
+                year: 2024,
+                population: 1520,
+                community: 1392,
+                worship: 60,
+                areas: [
+                    { name: 'Alpha Central', population: 1200, reach: 1, share: 1 },
+                    { name: 'Alpha East', population: 320, reach: 0.6, share: 1 }
+                ],
+                trend: [{ year: 2023, community: 1180 }, { year: 2024, community: 1392 }]
+            })
+            expect(res.body.ageGroups.map((g: { label: string }) => g.label)).toEqual(['0-14 years', '15-39 years', '40-64 years', '65 years and over'])
+        })
+
+        test('should return the boundary of each area', async () => {
+            const res = await request(app).get('/api/corps/100001/local-area/boundary?year=2023')
+            expect(res.status).toBe(200)
+            expect(res.body.areas.map((a: { name: string, boundary: unknown[] }) => [a.name, a.boundary.length])).toEqual([['Alpha Central', 1], ['Alpha East', 1]])
+        })
+
+        test('should reject a year without population estimates with a 400', async () => {
+            const res = await request(app).get('/api/corps/100001/local-area?year=2030')
+            expect(res.status).toBe(400)
+        })
+
+        test('should return a 404 for a corps without a local area', async () => {
+            const res = await request(app).get('/api/corps/100002/local-area')
+            expect(res.status).toBe(404)
+        })
+    })
+
     describe('GET /api/snapshots', () => {
         test('should return every year without filters', async () => {
             const res = await request(app).get('/api/snapshots')
