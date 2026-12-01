@@ -9,6 +9,7 @@ export interface StatisticalArea {
     id: string
     name: string
     centre: LatLng
+    towns: string[]
 }
 
 export interface PopulationCell {

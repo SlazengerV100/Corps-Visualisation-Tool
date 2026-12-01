@@ -138,6 +138,20 @@ describe('API', () => {
         })
     })
 
+    describe('GET /api/coverage', () => {
+        test('should return each town with its corps and the people they reach', async () => {
+            const res = await request(app).get('/api/coverage')
+            expect(res.status).toBe(200)
+            expect(res.body.year).toBe(2024)
+            expect(res.body.towns).toEqual([{ name: 'Kaitaia', population: 1200, reached: 1200, corps: 1 }])
+        })
+
+        test('should reject a year without population estimates with a 400', async () => {
+            const res = await request(app).get('/api/coverage?year=2030')
+            expect(res.status).toBe(400)
+        })
+    })
+
     describe('GET /api/snapshots', () => {
         test('should return every year without filters', async () => {
             const res = await request(app).get('/api/snapshots')

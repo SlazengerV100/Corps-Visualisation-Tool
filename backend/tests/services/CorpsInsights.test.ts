@@ -236,7 +236,7 @@ describe('CorpsInsights', () => {
         const west = { ...alphaListing, id: '200001', name: 'West Corps', lat: -41, lng: 174 }
         const east = { ...alphaListing, id: '200002', name: 'East Corps', lat: -41, lng: 174.2 }
         const area = (id: string, name: string, lng: number, population: number, cells: ReturnType<typeof cell>[], contains: { lat: number, lng: number }[] = []) =>
-            ({ id, name, centre: { lat: -41, lng }, contains, population: { 2024: population }, cells })
+            ({ id, name, centre: { lat: -41, lng }, towns: [], contains, population: { 2024: population }, cells })
         const shared = new CorpsInsights(
             new FakeMissionRepository({
                 corps: [west, east],
@@ -267,11 +267,17 @@ describe('CorpsInsights', () => {
                 { name: 'Between', population: 1000, reach: 0.75, share: 0.25 },
                 { name: 'Unmapped', population: 500, reach: 0.75, share: 1 }
             ])
+            expect(shared.coverage(2024).towns).toEqual([])
+            expect(shared.coverage(2024).areas.filter(a => a.name === 'Between').map(a => [a.corps, a.population, a.share])).toEqual([
+                ['West Corps', 3000, 0.75],
+                ['East Corps', 1000, 0.25]
+            ])
         })
 
         test('should leave an area unreached when its nearest corps is further than at least half of commuters travel', () => {
             expect(shared.localArea(east.id, 2024).areas.map(a => a.name)).not.toContain('Far')
             expect(shared.localArea(east.id, 2024).community).toBe(3125)
+            expect(shared.coverage(2024).areas.filter(a => a.name === 'Far').map(a => [a.corps, a.population, a.reach])).toEqual([[null, 800, 0]])
         })
     })
 })

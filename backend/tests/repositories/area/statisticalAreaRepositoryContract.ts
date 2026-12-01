@@ -17,10 +17,10 @@ export function describeStatisticalAreaRepositoryContract(loadRepository: () => 
         })
 
         describe('areas', () => {
-            test('should list every area with its centre', () => {
+            test('should list every area with its centre and the urban areas it lies in', () => {
                 expect(repository.areas().toSorted(byId)).toEqual([
-                    { id: '100100', name: 'Alpha Central', centre: { lat: -35.1, lng: 173.18 } },
-                    { id: '100200', name: 'Alpha East', centre: { lat: -35.1, lng: 173.3 } }
+                    { id: '100100', name: 'Alpha Central', centre: { lat: -35.1, lng: 173.18 }, towns: ['Kaitaia'] },
+                    { id: '100200', name: 'Alpha East', centre: { lat: -35.1, lng: 173.3 }, towns: [] }
                 ])
             })
         })

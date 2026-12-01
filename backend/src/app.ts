@@ -10,6 +10,7 @@ import { NotFoundError } from './services/NotFoundError.ts'
 import { createCatalogueRoutes } from './routes/catalogueRoutes.ts'
 import { createCorpsRoutes } from './routes/corpsRoutes.ts'
 import { createSnapshotRoutes } from './routes/snapshotRoutes.ts'
+import { createCoverageRoutes } from './routes/coverageRoutes.ts'
 
 // Load environment variables
 dotenv.config()
@@ -46,6 +47,7 @@ export function createApp(insights: CorpsInsights, staticFolder?: string): expre
     app.use('/api/catalogue', createCatalogueRoutes(insights))
     app.use('/api/corps', createCorpsRoutes(insights))
     app.use('/api/snapshots', createSnapshotRoutes(insights))
+    app.use('/api/coverage', createCoverageRoutes(insights))
 
     // Health check endpoint
     app.get('/health', (req, res) => {
