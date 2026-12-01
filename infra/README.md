@@ -36,7 +36,22 @@ For each environment:
     | location | Optional. Defaults to `newzealandnorth`. |
     | allowed_ip_ranges | CIDR ranges allowed to reach the app, keyed by a name for each rule, for example `{ home = "203.0.113.4/32" }`. At least one is required. |
 
-1. Run `terraform init`, then `terraform workspace new <environment>`.
+1. In the Azure portal, create a storage account to hold the environment's Terraform state:
+
+    | Setting | Value |
+    | ------ | ------ |
+    | Resource group | `rg-corpsinsights-<environment>`. For a new environment, create it here too, then bring it into Terraform once the workspace exists with `terraform import -var-file=<environment>.tfvars azurerm_resource_group.main <resource group ID>`. |
+    | Name | `stcorpsinsightsstate<environment>` |
+    | Region | New Zealand North |
+    | Primary service | Azure Blob Storage or Azure Data Lake Storage Gen 2 |
+    | Redundancy | Locally-redundant storage (LRS) |
+    | Security → Enable storage account key access | Off |
+    | Security → Default to Microsoft Entra authorization in the Azure portal | On |
+    | Data protection → Enable versioning for blobs | On |
+
+1. In the new account, add a container named `tfstate`, and under **Access control (IAM)** give yourself the **Storage Blob Data Contributor** role. The role can take a few minutes to apply.
+1. Make a copy of [`example.backend.hcl`](example.backend.hcl) named after the environment, for example `dev.backend.hcl`, and fill in the tenant and the storage account name.
+1. Run `terraform init -backend-config=<environment>.backend.hcl`, then `terraform workspace new <environment>`.
 
 After the first apply, create a GitHub environment with the same name under **Settings → Environments**, and add these environment variables so GitHub Actions can deploy:
 
@@ -48,7 +63,9 @@ After the first apply, create a GitHub environment with the same name under **Se
 
 For `prod`, also add yourself as a required reviewer, so nothing deploys there without your approval.
 
-State is kept locally and contains the storage account keys, so never commit it. The repository is public.
+Each environment's state lives in its own state storage account. It contains the data storage account's keys, so never commit it. The repository is public.
+
+To move an environment's existing local state there, create the storage account and backend file as above, then run `terraform init -migrate-state -backend-config=<environment>.backend.hcl`. Check that a plan shows no changes before deleting the local state files.
 
 ## Deploying the app
 
@@ -60,7 +77,8 @@ To deploy to `prod`, roll back, or deploy any earlier image, run the **Deploy** 
 
 Always apply from the `main` checkout (not a branch), making sure that the latest changes have been pulled.
 
-1. Sign in to the environment's tenant, and run `terraform workspace select <environment>`.
+1. Sign in to the environment's tenant. If you last worked on a different environment, run `terraform init -reconfigure -backend-config=<environment>.backend.hcl`.
+1. Run `terraform workspace select <environment>`.
 1. Run `terraform plan -var-file=<environment>.tfvars -out=tfplan` and review the plan. Look out for any resource it would replace or destroy.
 1. Run `terraform apply tfplan`.
 1. Run `terraform output app_url` for the app's address.
