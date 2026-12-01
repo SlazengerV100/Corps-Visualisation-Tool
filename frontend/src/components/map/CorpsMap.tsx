@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, Tooltip } from 'react-leaflet'
 import type { FeatureCollection } from 'geojson'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useTheme } from '@mui/material/styles'
 import GlobalStyles from '@mui/material/GlobalStyles'
 import type { Corps } from './CorpsDetails.tsx'
+import { reachColour } from './reachColour.ts'
 
 const corpsZoom = 10
 
@@ -28,6 +29,12 @@ interface LocalAreaBoundary {
     areas: { name: string, population: number, reach: number, share: number, boundary: number[][][][] }[]
 }
 
+export interface Coverage {
+    year: number
+    areas: { name: string, lat: number, lng: number, population: number, reach: number, share: number, corps: string | null }[]
+    towns: { name: string, population: number, reached: number, corps: number }[]
+}
+
 const toFeatures = ({ areas }: LocalAreaBoundary): FeatureCollection => ({
     type: 'FeatureCollection',
     features: areas.map(({ name, population, reach, share, boundary }) => ({
@@ -46,10 +53,11 @@ const areaStyles = <GlobalStyles styles={{ [`.leaflet-container path.${areaClass
 /**
  * Map fitted to the corps given, that zooms in to the selected one when further out, and otherwise only pans to keep it in view
  */
-const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
+const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect, coverage }: {
     corpsData: Corps[]
     selectedCorps: Corps | null
     onCorpsSelect: (corps: Corps) => void
+    coverage: Coverage | null
 }) => {
     const nzCenter: L.LatLngTuple = [-41.2865, 174.7762] // Wellington coordinates as center
     const theme = useTheme()
@@ -131,6 +139,19 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
                     )}
                 />
             )}
+            {coverage?.areas.map(area => (
+                <CircleMarker
+                    key={`${area.name}-${area.lat}`}
+                    center={[area.lat, area.lng]}
+                    // Area proportional to population
+                    radius={Math.sqrt(area.population) / 10}
+                    pathOptions={{ color: reachColour(area.reach), weight: 1, fillOpacity: 0.5, className: areaClass }}
+                >
+                    <Tooltip>
+                        {area.name}: {area.share < 1 ? `${percent(area.share)} shared, ` : ''}{area.population.toLocaleString('en-NZ')} people, {area.corps ? `${percent(area.reach)} reached by ${area.corps}` : 'not reached'}
+                    </Tooltip>
+                </CircleMarker>
+            ))}
             {corpsData.map((corps) => (
                 <Marker
                     key={corps.id}

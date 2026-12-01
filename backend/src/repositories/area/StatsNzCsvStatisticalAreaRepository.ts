@@ -6,12 +6,15 @@ import type { AgeGroup, Boundary, CommuterFlow, LatLng, PopulationCell, Statisti
 const STATS_NZ_FOLDER = 'Stats NZ'
 const BOUNDARIES_FILE = 'SA2 boundaries.csv'
 const CENTRES_FILE = 'SA2 centres.csv'
+const GEOGRAPHIC_AREAS_FILE = 'Geographic areas.csv'
 const ESTIMATES_FILE = 'SA2 population estimates.csv'
 const TRAVEL_TO_WORK_FILE = 'Travel to work.csv'
 const SA1_GEOGRAPHIES_FILE = 'SA1 higher geographies.csv'
 const SA1_CENTRES_FILE = 'SA1 centres.csv'
 const SA1_POPULATION_FILE = 'SA1 population.csv'
 
+// Stats NZ's urban-rural indicator codes for major, large, medium and small urban areas
+const URBAN_INDICATOR = /^1\d$/
 const TOTAL_AGE = '999999'
 
 interface Shape {
@@ -94,7 +97,7 @@ const readColumns = async <K extends string>(filePath: string, patterns: Record<
 }
 
 /**
- * StatisticalAreaRepository backed by Stats NZ's SA2 boundaries and centres, travel to work and population estimates, with SA1 centres and census populations as its cells.
+ * StatisticalAreaRepository backed by Stats NZ's SA2 boundaries and centres, geographic areas table, travel to work and population estimates, with SA1 centres and census populations as its cells.
  */
 export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepository {
     readonly country = 'New Zealand'
@@ -122,6 +125,7 @@ export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepos
         const file = (name: string) => path.join(dataFolder, STATS_NZ_FOLDER, name)
         const shapes = new Map<string, Shape>()
         const centres = new Map<string, { name: string, centre: LatLng }>()
+        const towns = new Map<string, Set<string>>()
         const flows: CommuterFlow[] = []
         const populationByArea = new Map<string, Map<number, number>>()
         const ageGroupsByCode = new Map<string, Map<number, Map<string, AgeGroup>>>()
@@ -135,6 +139,11 @@ export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepos
             }),
             readColumns(file(CENTRES_FILE), { id: /^SA2\d{4}_V1_00$/, name: /^SA2\d{4}_V1_00_NAME$/, lat: /^LATITUDE$/, lng: /^LONGITUDE$/ }, column => {
                 centres.set(column('id'), { name: column('name'), centre: { lat: Number(column('lat')), lng: Number(column('lng')) } })
+            }),
+            readColumns(file(GEOGRAPHIC_AREAS_FILE), { area: /^SA2\d{4}_code$/, town: /^UR\d{4}_name$/, indicator: /^IUR\d{4}_code$/ }, column => {
+                if (URBAN_INDICATOR.test(column('indicator'))) {
+                    getOrCreate(towns, column('area'), () => new Set()).add(column('town'))
+                }
             }),
             readColumns(file(TRAVEL_TO_WORK_FILE), {
                 from: /^SA2\d{4}_V1_00_usual_residence_address$/,
@@ -184,7 +193,12 @@ export class StatsNzCsvStatisticalAreaRepository implements StatisticalAreaRepos
             }
         }
 
-        const areasById = new Map([...centres].map(([id, { name, centre }]) => [id, { id, name, centre }]))
+        const areasById = new Map([...centres].map(([id, { name, centre }]) => [id, {
+            id,
+            name,
+            centre,
+            towns: [...towns.get(id) ?? []].toSorted()
+        }]))
         const ageGroupsByArea = new Map([...ageGroupsByCode].map(([area, byYear]) => [area, new Map([...byYear].map(([year, byCode]) => [
             year,
             [...byCode].toSorted(([a], [b]) => Number(a) - Number(b)).map(([, group]) => group)

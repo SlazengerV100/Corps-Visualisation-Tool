@@ -8,7 +8,7 @@ import type { CorpsDirectoryRepository } from '../repositories/directory/CorpsDi
 import type { StatisticalAreaRepository } from '../repositories/area/StatisticalAreaRepository.ts'
 import { getOrCreate } from '../repositories/csv.ts'
 import type { Catalogue } from '../models/Catalogue.ts'
-import type { LocalArea, LocalAreaBoundary } from '../models/LocalArea.ts'
+import type { Coverage, CoverageArea, LocalArea, LocalAreaBoundary } from '../models/LocalArea.ts'
 import type { AgeGroup, LatLng, StatisticalArea } from '../models/StatisticalArea.ts'
 import type { RegionalCorps } from '../models/Corps.ts'
 import type { FinancialYear } from '../models/FinancialYear.ts'
@@ -56,6 +56,7 @@ export class CorpsInsights {
     private readonly mappableCorps: RegionalCorps[]
     private readonly projectionsByWindow: Map<number, Map<string, Projection>>
     private readonly localAreasByYear: Map<FinancialYear, Map<string, { repository: StatisticalAreaRepository, areas: { area: StatisticalArea, reach: number, share: number }[] }>>
+    private readonly coverageByYear: Map<FinancialYear, Coverage>
     private readonly localAreaYears: FinancialYear[]
     private readonly localAreaViews: Map<string, Map<FinancialYear, LocalArea>>
 
@@ -242,6 +243,8 @@ export class CorpsInsights {
         }
 
         this.localAreasByYear = new Map()
+        const coverageAreas = new Map<FinancialYear, CoverageArea[]>()
+        const townsByYear = new Map<FinancialYear, Map<string, { population: number, reached: number, corps: Set<string> }>>()
         for (const repository of areaRepositories) {
             const areas = repository.areas()
             const centres = new Map(areas.map(area => [area.id, area.centre]))
@@ -296,7 +299,7 @@ export class CorpsInsights {
             }
             // An area's split between corps depends only on its people and the corps that could be nearest them, which rarely change between years
             const boundsByArea = new Map<string, { scale: number, west: number, east: number, south: number, north: number }>()
-            const claimsByCandidates = new Map<string, { candidate: (typeof located)[number], share: number, reach: number }[]>()
+            const claimsByCandidates = new Map<string, { candidate: (typeof located)[number], share: number, reach: number, centre: LatLng }[]>()
 
             const estimateYears = new Set(repository.years())
             for (const year of years.filter(y => estimateYears.has(y))) {
@@ -305,6 +308,12 @@ export class CorpsInsights {
                 const open = located.filter(({ corps, firstYear }) => firstYear <= year && (corps.closingDate === null || corps.closingDate > estimateDate))
                 const yearIndex = cellYears.reduce((best, cellYear, i) => Math.abs(cellYear - year) < Math.abs(cellYears[best] - year) ? i : best, 0)
                 const byCorps = getOrCreate(this.localAreasByYear, year, () => new Map())
+                const coverage = getOrCreate(coverageAreas, year, () => [])
+                const towns = getOrCreate(townsByYear, year, () => new Map())
+                const townOf = (name: string) => getOrCreate(towns, name, () => ({ population: 0, reached: 0, corps: new Set<string>() }))
+                for (const { corps, area } of open) {
+                    area.towns.forEach(town => townOf(town).corps.add(corps.id))
+                }
                 for (const area of areas) {
                     const population = repository.population(area.id, year)
                     if (!population || !open.length) {
@@ -351,19 +360,39 @@ export class CorpsInsights {
                             const centre = share === 1 ? area.centre : { lat: claim.lat / claim.weight, lng: claim.lng / claim.weight }
                             // The corps' own area counts in full; others by the share of commuters who travel that far
                             const reach = candidate.area.id === area.id ? 1 : reachAt(distanceKm(centre, candidate.point))
-                            return { candidate, share, reach }
+                            return { candidate, share, reach, centre }
                         })
                     })
-                    for (const { candidate, share, reach } of claimed) {
-                        // Kept only while at least half of commuters travel that far
-                        if (Math.round(population * share) !== 0 && reach >= 0.5) {
-                            getOrCreate(byCorps, candidate.corps.id, () => ({ repository, areas: [] })).areas.push({ area, reach, share })
+                    for (const { candidate, share, reach, centre } of claimed) {
+                        const people = Math.round(population * share)
+                        if (people === 0) {
+                            continue
                         }
+                        // Kept only while at least half of commuters travel that far
+                        if (reach < 0.5) {
+                            coverage.push({ name: area.name, lat: centre.lat, lng: centre.lng, population: people, reach: 0, share, corps: null })
+                            continue
+                        }
+                        getOrCreate(byCorps, candidate.corps.id, () => ({ repository, areas: [] })).areas.push({ area, reach, share })
+                        coverage.push({ name: area.name, lat: centre.lat, lng: centre.lng, population: people, reach, share, corps: candidate.corps.name })
+                        for (const town of area.towns) {
+                            townOf(town).reached += population * share * reach
+                        }
+                    }
+                    for (const town of area.towns) {
+                        townOf(town).population += population
                     }
                 }
             }
         }
         this.localAreaYears = [...this.localAreasByYear.keys()].toSorted((a, b) => a - b)
+        this.coverageByYear = new Map([...coverageAreas].map(([year, areas]) => [year, {
+            year,
+            areas,
+            towns: [...townsByYear.get(year) ?? []]
+                .map(([name, town]) => ({ name, population: town.population, reached: Math.round(town.reached), corps: town.corps.size }))
+                .toSorted((a, b) => b.population - a.population)
+        }]))
 
         // Estimates are at 30 June, the last day of the financial year named by the same year
         const worship = this.metrics.get('congregationalWorship')?.yearlyByCorps
@@ -504,5 +533,17 @@ export class CorpsInsights {
                 boundary: repository?.boundary(area.id) ?? []
             }))
         }
+    }
+
+    /**
+     * How strongly each area's nearest corps reaches it in a financial year, or the latest, and each town's population, people reached and open corps.
+     * @returns Throws InvalidQueryError for a year without population estimates
+     */
+    coverage(year = this.localAreaYears.at(-1)): Coverage {
+        const coverage = year === undefined ? undefined : this.coverageByYear.get(year)
+        if (!coverage) {
+            throw new InvalidQueryError(`No coverage for ${year}`)
+        }
+        return coverage
     }
 }
