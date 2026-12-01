@@ -143,12 +143,12 @@ resource "azurerm_container_app" "main" {
     }
 
     dynamic "ip_security_restriction" {
-      for_each = var.allowed_ip_ranges
+      for_each = nonsensitive(toset(keys(var.allowed_ip_ranges)))
 
       content {
         name             = ip_security_restriction.key
         action           = "Allow"
-        ip_address_range = ip_security_restriction.value
+        ip_address_range = var.allowed_ip_ranges[ip_security_restriction.key]
       }
     }
   }
