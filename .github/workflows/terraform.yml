@@ -22,3 +22,37 @@ jobs:
       - uses: dflook/terraform-validate@v3
         with:
           path: infra
+
+  plan:
+    needs: validate
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    concurrency:
+      group: terraform-plan-dev
+      cancel-in-progress: false
+    env:
+      ARM_USE_OIDC: true
+      ARM_CLIENT_ID: ${{ vars.TERRAFORM_PLAN_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dflook/terraform-plan@v3
+        with:
+          path: infra
+          workspace: dev
+          label: dev
+          backend_config: |
+            tenant_id=${{ vars.AZURE_TENANT_ID }}
+            storage_account_name=stcorpsinsightsstatedev
+          variables: |
+            environment       = "dev"
+            tenant_id         = "${{ vars.AZURE_TENANT_ID }}"
+            subscription_id   = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
+            allowed_ip_ranges = ${{ secrets.ALLOWED_IP_RANGES }}
