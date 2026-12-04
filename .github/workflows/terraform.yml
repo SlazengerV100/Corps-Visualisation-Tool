@@ -58,10 +58,12 @@ jobs:
             tenant_id=${{ vars.AZURE_TENANT_ID }}
             storage_account_name=stcorpsinsightsstatedev
           variables: |
-            environment       = "dev"
-            tenant_id         = "${{ vars.AZURE_TENANT_ID }}"
-            subscription_id   = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
-            allowed_ip_ranges = ${{ secrets.ALLOWED_IP_RANGES }}
+            environment        = "dev"
+            tenant_id          = "${{ vars.AZURE_TENANT_ID }}"
+            subscription_id    = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
+            allowed_ip_ranges  = ${{ secrets.ALLOWED_IP_RANGES }}
+            auth_client_id     = "${{ vars.AUTH_CLIENT_ID }}"
+            auth_client_secret = "${{ secrets.AUTH_CLIENT_SECRET }}"
 
   apply:
     needs: validate
