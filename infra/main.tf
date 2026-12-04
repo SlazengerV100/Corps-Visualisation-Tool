@@ -223,32 +223,24 @@ resource "azurerm_federated_identity_credential" "plan" {
 }
 
 resource "azurerm_role_assignment" "plan_read" {
-  scope                = "/subscriptions/${var.subscription_id}"
+  scope                = azurerm_resource_group.main.id
   role_definition_name = "Reader"
   principal_id         = azurerm_user_assigned_identity.plan.principal_id
   principal_type       = "ServicePrincipal"
 }
 
-resource "azurerm_role_definition" "plan_list_secrets" {
-  name        = "Terraform plan secret reader (${local.workload}-${var.environment})"
-  scope       = azurerm_resource_group.main.id
-  description = "Lists the keys and secrets Terraform reads while refreshing state for a plan."
-
-  permissions {
-    actions = [
-      "Microsoft.Storage/storageAccounts/listKeys/action",
-      "Microsoft.App/containerApps/listSecrets/action",
-    ]
-  }
-
-  assignable_scopes = [azurerm_resource_group.main.id]
+resource "azurerm_role_assignment" "plan_storage_keys" {
+  scope                = azurerm_storage_account.data.id
+  role_definition_name = "Reader and Data Access"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
 }
 
-resource "azurerm_role_assignment" "plan_list_secrets" {
-  scope              = azurerm_resource_group.main.id
-  role_definition_id = azurerm_role_definition.plan_list_secrets.role_definition_resource_id
-  principal_id       = azurerm_user_assigned_identity.plan.principal_id
-  principal_type     = "ServicePrincipal"
+resource "azurerm_role_assignment" "plan_app_secrets" {
+  scope                = azurerm_container_app.main.id
+  role_definition_name = "Container Apps Operator"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
 }
 
 resource "azurerm_role_assignment" "plan_state" {
