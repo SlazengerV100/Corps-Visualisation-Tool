@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.10"
     }
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.14"
+    }
   }
 
   backend "azurerm" {
@@ -22,9 +26,15 @@ provider "azurerm" {
   resource_providers_to_register = ["Microsoft.App", "Microsoft.ManagedIdentity"]
 }
 
+provider "azapi" {
+  tenant_id       = var.tenant_id
+  subscription_id = var.subscription_id
+}
+
 locals {
   workload          = "corpsinsights"
   github_repository = "SlazengerV100/Corps-Visualisation-Tool"
+  auth_secret_name  = "microsoft-provider-authentication-secret"
 }
 
 resource "azurerm_resource_group" "main" {
@@ -85,6 +95,11 @@ resource "azurerm_container_app" "main" {
   revision_mode                = "Single"
   workload_profile_name        = "Consumption"
 
+  secret {
+    name  = local.auth_secret_name
+    value = var.auth_client_secret
+  }
+
   template {
     min_replicas = 0
     max_replicas = 1
@@ -98,6 +113,11 @@ resource "azurerm_container_app" "main" {
       env {
         name  = "DATA_FOLDER"
         value = "/data"
+      }
+
+      env {
+        name  = "AUTH_PROVIDER"
+        value = "easy-auth"
       }
 
       volume_mounts {
@@ -135,6 +155,34 @@ resource "azurerm_container_app" "main" {
 
   lifecycle {
     ignore_changes = [template[0].container[0].image]
+  }
+}
+
+resource "azapi_resource" "auth" {
+  type      = "Microsoft.App/containerApps/authConfigs@2024-03-01"
+  name      = "current"
+  parent_id = azurerm_container_app.main.id
+
+  body = {
+    properties = {
+      platform = {
+        enabled = true
+      }
+      globalValidation = {
+        unauthenticatedClientAction = "RedirectToLoginPage"
+        redirectToProvider          = "azureactivedirectory"
+      }
+      identityProviders = {
+        azureActiveDirectory = {
+          enabled = true
+          registration = {
+            clientId                = var.auth_client_id
+            clientSecretSettingName = local.auth_secret_name
+            openIdIssuer            = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+          }
+        }
+      }
+    }
   }
 }
 
