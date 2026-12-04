@@ -88,12 +88,23 @@ resource "azurerm_container_app_environment_storage" "data" {
   access_mode                  = "ReadOnly"
 }
 
+resource "azurerm_user_assigned_identity" "app" {
+  name                = "id-${local.workload}-app-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
 resource "azurerm_container_app" "main" {
   name                         = "ca-${local.workload}-${var.environment}"
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
   workload_profile_name        = "Consumption"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.app.id]
+  }
 
   secret {
     name  = local.auth_secret_name
@@ -118,6 +129,21 @@ resource "azurerm_container_app" "main" {
       env {
         name  = "AUTH_PROVIDER"
         value = "easy-auth"
+      }
+
+      env {
+        name  = "AUTH_TENANT_ID"
+        value = var.tenant_id
+      }
+
+      env {
+        name  = "AUTH_CLIENT_ID"
+        value = var.auth_client_id
+      }
+
+      env {
+        name  = "MANAGED_IDENTITY_CLIENT_ID"
+        value = azurerm_user_assigned_identity.app.client_id
       }
 
       volume_mounts {
