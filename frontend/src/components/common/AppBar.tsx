@@ -5,6 +5,12 @@ import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
+import Menu from '@mui/material/Menu'
+import Divider from '@mui/material/Divider'
+import IconButton from '@mui/material/IconButton'
+import AccountCircleIcon from '@mui/icons-material/AccountCircle'
+import CloseIcon from '@mui/icons-material/Close'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTheme, type SxProps, type Theme } from '@mui/material/styles'
 
@@ -27,14 +33,22 @@ const navButtonSx = (active: boolean): SxProps<Theme> => theme => ({
     }
 })
 
-export default function ButtonAppBar({ region, regions, onRegionChange }: {
+export interface Account {
+    name: string
+    email?: string
+    links?: { signOut: string, switchAccount: string }
+}
+
+export default function ButtonAppBar({ region, regions, onRegionChange, account }: {
     region: string
     regions: string[]
     onRegionChange: (region: string) => void
+    account?: Account
 }) {
     const location = useLocation()
     const theme = useTheme()
     const isActive = (path: string) => location.pathname === path
+    const [accountMenuAnchor, setAccountMenuAnchor] = useState<HTMLElement | null>(null)
 
     return (
         <Box>
@@ -84,6 +98,47 @@ export default function ButtonAppBar({ region, regions, onRegionChange }: {
                     >
                         {regions.map(r => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                     </Select>
+
+                    {account && (
+                        <IconButton
+                            color="inherit"
+                            title={account.name}
+                            aria-label={`Signed in as ${account.name}`}
+                            aria-haspopup="menu"
+                            onClick={e => setAccountMenuAnchor(e.currentTarget)}
+                            sx={{ p: 0.5 }}
+                        >
+                            <AccountCircleIcon sx={{ fontSize: 40 }} />
+                        </IconButton>
+                    )}
+                    {account && (
+                        <Menu
+                            anchorEl={accountMenuAnchor}
+                            open={accountMenuAnchor !== null}
+                            onClose={() => setAccountMenuAnchor(null)}
+                            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                        >
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 2, pr: 5, py: 1, position: 'relative' }}>
+                                <AccountCircleIcon color="action" sx={{ fontSize: 48 }} />
+                                <Box>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>{account.name}</Typography>
+                                    {account.email && <Typography variant="body2" color="text.secondary">{account.email}</Typography>}
+                                </Box>
+                                <IconButton
+                                    size="small"
+                                    aria-label="Close"
+                                    onClick={() => setAccountMenuAnchor(null)}
+                                    sx={{ position: 'absolute', top: 0, right: 4 }}
+                                >
+                                    <CloseIcon fontSize="small" />
+                                </IconButton>
+                            </Box>
+                            {account.links && <Divider />}
+                            {account.links && <MenuItem component="a" href={account.links.switchAccount}>Switch account</MenuItem>}
+                            {account.links && <MenuItem component="a" href={account.links.signOut}>Sign out</MenuItem>}
+                        </Menu>
+                    )}
                 </Toolbar>
             </AppBar>
         </Box>

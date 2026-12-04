@@ -7,7 +7,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Toolbar from '@mui/material/Toolbar'
 import { useEffect, useState } from 'react'
-import AppBar from './components/common/AppBar.tsx'
+import AppBar, { type Account } from './components/common/AppBar.tsx'
 import OverviewPage from './pages/OverviewPage.tsx'
 import MapPage from './pages/MapPage.tsx'
 
@@ -22,6 +22,7 @@ const openingRegion = 'New Zealand'
 function App() {
     const [region, setRegion] = useState(openingRegion)
     const [regions, setRegions] = useState<string[]>([openingRegion])
+    const [account, setAccount] = useState<Account>()
 
     useEffect(() => {
         const fetchRegions = async () => {
@@ -37,6 +38,21 @@ function App() {
             }
         }
         void fetchRegions()
+    }, [])
+
+    useEffect(() => {
+        const fetchAccount = async () => {
+            try {
+                const response = await fetch('/api/me')
+                if (!response.ok) {
+                    return
+                }
+                setAccount(await response.json())
+            } catch {
+                console.error('Failed to fetch the signed-in user')
+            }
+        }
+        void fetchAccount()
     }, [])
 
     return (
@@ -63,7 +79,7 @@ function App() {
                 overflow: 'hidden' // Prevent any scrollbars on the main container
             }}>
                 <Router>
-                    <AppBar region={region} regions={regions} onRegionChange={setRegion} />
+                    <AppBar region={region} regions={regions} onRegionChange={setRegion} account={account} />
                     <Toolbar />
                     <Box sx={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
                         <Routes>
