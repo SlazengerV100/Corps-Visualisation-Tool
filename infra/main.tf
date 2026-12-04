@@ -23,7 +23,7 @@ provider "azurerm" {
   features {}
   tenant_id                      = var.tenant_id
   subscription_id                = var.subscription_id
-  resource_providers_to_register = ["Microsoft.App", "Microsoft.ManagedIdentity"]
+  resource_providers_to_register = var.register_resource_providers ? ["Microsoft.App", "Microsoft.ManagedIdentity"] : []
 }
 
 provider "azapi" {
