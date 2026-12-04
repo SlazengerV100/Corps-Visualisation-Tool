@@ -8,6 +8,7 @@ Terraform for the Azure resources that host Corps Analytics. Each environment li
 | Storage account and `data` Azure Files share | Holds the CSV exports. The app reads them as plain files. |
 | Container Apps environment `cae-corpsinsights-<environment>` | Hosts the app. It has no Log Analytics workspace, so logs are streamed only. |
 | Container app `ca-corpsinsights-<environment>` | Runs the published image with the `data` share mounted read-only at `/data`. It scales to zero when idle and starts on the first request. |
+| Container app authentication (Easy Auth) | Sends anyone not signed in to the Microsoft sign-in page, through an Entra app registration created by hand. Configured with the `azapi` provider, as `azurerm` has no resource for it. |
 | Managed identity `id-corpsinsights-deploy-<environment>` | What GitHub Actions signs in as to deploy new images. |
 
 The container app only accepts requests from the IP ranges in `allowed_ip_ranges`.
@@ -35,6 +36,20 @@ For each environment:
     | subscription_id | The Azure subscription to deploy into. |
     | location | Optional. Defaults to `newzealandnorth`. |
     | allowed_ip_ranges | CIDR ranges allowed to reach the app, keyed by a name for each rule, for example `{ home = "203.0.113.4/32" }`. At least one is required. |
+    | auth_client_id | The app registration's Application (client) ID, from the step below. |
+    | auth_client_secret | The app registration's client secret value, from the step below. Keep it only in the variable file, which is gitignored. |
+
+1. In the Azure portal, under **Microsoft Entra ID → App registrations**, create the app registration people sign in through:
+
+    | Setting | Value |
+    | ------ | ------ |
+    | Name | `Corps Insights` |
+    | Supported account types | Single tenant only |
+    | Redirect URI | Web, `https://<app address>/.auth/login/aad/callback`. For a new environment, add it once the first apply has created the app and `terraform output app_url` gives its address. |
+    | Authentication → Settings → ID tokens | On |
+    | Certificates & secrets | Add a client secret, and copy its value into `auth_client_secret`. Note its expiry: sign-in fails once it expires, until you add a new one and apply again. |
+
+1. Under **Microsoft Entra ID → Enterprise applications**, open the same app. Under **Properties**, set **Assignment required** to **Yes**, and under **Users and groups**, assign each person who may use the app.
 
 1. In the Azure portal, create a storage account to hold the environment's Terraform state:
 

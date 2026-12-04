@@ -10,6 +10,10 @@ import { NotFoundError } from './services/NotFoundError.ts'
 import { createCatalogueRoutes } from './routes/catalogueRoutes.ts'
 import { createCorpsRoutes } from './routes/corpsRoutes.ts'
 import { createSnapshotRoutes } from './routes/snapshotRoutes.ts'
+import type { Authenticator } from './auth/Authenticator.ts'
+import { EasyAuthAuthenticator } from './auth/EasyAuthAuthenticator.ts'
+import { NoAuthenticator } from './auth/NoAuthenticator.ts'
+import { requireAuthentication } from './auth/requireAuthentication.ts'
 
 // Load environment variables
 dotenv.config()
@@ -33,14 +37,16 @@ const handleError: express.ErrorRequestHandler = (err, req, res, _next) => {
 /**
  * Create and configure the Express application
  * @param insights - The combined corps insights
+ * @param authenticator - Identifies the user behind each API request, which is refused with a 401 without one
  * @param staticFolder - Folder holding the built frontend, served for every non-API path
  * @returns Configured Express app
  */
-export function createApp(insights: CorpsInsights, staticFolder?: string): express.Application {
+export function createApp(insights: CorpsInsights, authenticator: Authenticator, staticFolder?: string): express.Application {
     const app = express()
 
     // Middleware
     app.use(express.json())
+    app.use('/api', requireAuthentication(authenticator))
 
     // Routes
     app.use('/api/catalogue', createCatalogueRoutes(insights))
@@ -64,6 +70,22 @@ export function createApp(insights: CorpsInsights, staticFolder?: string): expre
     app.use(handleError)
 
     return app
+}
+
+/**
+ * Choose how API requests are authenticated
+ * @param provider - easy-auth behind Azure Easy Auth, or none to treat every request as one local user
+ * @returns Throws naming the accepted values when the provider is missing or unknown
+ */
+export function createAuthenticator(provider: string | undefined): Authenticator {
+    switch (provider) {
+        case 'easy-auth':
+            return new EasyAuthAuthenticator()
+        case 'none':
+            return new NoAuthenticator()
+        default:
+            throw new Error(`AUTH_PROVIDER environment variable must be easy-auth or none, not ${JSON.stringify(provider)}`)
+    }
 }
 
 /**

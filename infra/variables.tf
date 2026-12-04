@@ -28,3 +28,14 @@ variable "allowed_ip_ranges" {
     error_message = "At least one range is required, or ingress would be open to everyone."
   }
 }
+
+variable "auth_client_id" {
+  description = "Application (client) ID of the Entra app registration users sign in through."
+  type        = string
+}
+
+variable "auth_client_secret" {
+  description = "Client secret of the Entra app registration users sign in through."
+  type        = string
+  sensitive   = true
+}
