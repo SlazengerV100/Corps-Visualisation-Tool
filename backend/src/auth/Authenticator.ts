@@ -7,11 +7,19 @@ export interface Claim {
 
 export interface Principal {
     subject: string
+    name: string
+    email?: string
     claims: Claim[]
+}
+
+export interface AccountLinks {
+    signOut: string
+    switchAccount: string
 }
 
 export interface Authenticator {
     authenticate(req: Request): Promise<Principal | undefined>
+    accountLinks(): AccountLinks | undefined
 }
 
 declare global {

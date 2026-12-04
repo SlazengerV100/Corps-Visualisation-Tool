@@ -1,5 +1,5 @@
 import type { Request } from 'express'
-import type { Authenticator, Principal } from './Authenticator.ts'
+import type { AccountLinks, Authenticator, Principal } from './Authenticator.ts'
 
 interface EasyAuthClientPrincipal {
     claims: { typ: string, val: string }[]
@@ -17,9 +17,23 @@ export class EasyAuthAuthenticator implements Authenticator {
             return Promise.resolve(undefined)
         }
         const decoded: EasyAuthClientPrincipal = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
+        const claims = decoded.claims.map(c => ({ type: c.typ, value: c.val }))
+        const email = claims.find(c => c.type === 'preferred_username')?.value
         return Promise.resolve({
             subject,
-            claims: decoded.claims.map(c => ({ type: c.typ, value: c.val }))
+            name: claims.find(c => c.type === 'name')?.value ?? email ?? subject,
+            email,
+            claims
         })
+    }
+
+    /**
+     * Easy Auth's own endpoints, which return to the app afterwards; switching account asks Microsoft to show its account picker.
+     */
+    accountLinks(): AccountLinks {
+        return {
+            signOut: '/.auth/logout?post_logout_redirect_uri=/',
+            switchAccount: '/.auth/login/aad?prompt=select_account&post_login_redirect_uri=/'
+        }
     }
 }

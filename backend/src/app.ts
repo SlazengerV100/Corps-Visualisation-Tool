@@ -7,6 +7,7 @@ import { StatsNzCsvStatisticalAreaRepository } from './repositories/area/StatsNz
 import { CorpsInsights } from './services/CorpsInsights.ts'
 import { InvalidQueryError } from './services/InvalidQueryError.ts'
 import { NotFoundError } from './services/NotFoundError.ts'
+import { createAccountRoutes } from './routes/accountRoutes.ts'
 import { createCatalogueRoutes } from './routes/catalogueRoutes.ts'
 import { createCorpsRoutes } from './routes/corpsRoutes.ts'
 import { createSnapshotRoutes } from './routes/snapshotRoutes.ts'
@@ -49,6 +50,7 @@ export function createApp(insights: CorpsInsights, authenticator: Authenticator,
     app.use('/api', requireAuthentication(authenticator))
 
     // Routes
+    app.use('/api/me', createAccountRoutes(authenticator))
     app.use('/api/catalogue', createCatalogueRoutes(insights))
     app.use('/api/corps', createCorpsRoutes(insights))
     app.use('/api/snapshots', createSnapshotRoutes(insights))
