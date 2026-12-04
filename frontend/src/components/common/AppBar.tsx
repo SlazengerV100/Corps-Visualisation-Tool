@@ -8,7 +8,8 @@ import Select from '@mui/material/Select'
 import Menu from '@mui/material/Menu'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
-import AccountCircleIcon from '@mui/icons-material/AccountCircle'
+import Avatar from '@mui/material/Avatar'
+import { blueGrey, brown, deepOrange, deepPurple, green, indigo, pink, purple, red, teal } from '@mui/material/colors'
 import CloseIcon from '@mui/icons-material/Close'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -36,7 +37,31 @@ const navButtonSx = (active: boolean): SxProps<Theme> => theme => ({
 export interface Account {
     name: string
     email?: string
+    photo?: string
     links?: { signOut: string, switchAccount: string }
+}
+
+// Colours for initials, dark enough for white text, leaving out blue so the avatar stands out on the app bar
+const avatarColours = [red, pink, purple, deepPurple, indigo, teal, green, deepOrange, brown, blueGrey].map(c => c[700])
+
+// The user's photo, or their initials when they have none or it fails to load, on a colour that is always the same for them
+function AccountAvatar({ account, size }: { account: Account, size: number }) {
+    const words = account.name.split(/\s+/).filter(Boolean)
+    const initials = words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : account.name[0]
+    const key = account.email ?? account.name
+    let hash = 0
+    for (const c of key.toLowerCase()) {
+        hash = (hash * 31 + c.charCodeAt(0)) >>> 0
+    }
+    return (
+        <Avatar
+            src={account.photo}
+            alt={account.name}
+            sx={{ width: size, height: size, fontSize: size * 0.4, bgcolor: avatarColours[hash % avatarColours.length] }}
+        >
+            {initials.toUpperCase()}
+        </Avatar>
+    )
 }
 
 export default function ButtonAppBar({ region, regions, onRegionChange, account }: {
@@ -108,7 +133,7 @@ export default function ButtonAppBar({ region, regions, onRegionChange, account 
                             onClick={e => setAccountMenuAnchor(e.currentTarget)}
                             sx={{ p: 0.5 }}
                         >
-                            <AccountCircleIcon sx={{ fontSize: 40 }} />
+                            <AccountAvatar account={account} size={40} />
                         </IconButton>
                     )}
                     {account && (
@@ -120,7 +145,7 @@ export default function ButtonAppBar({ region, regions, onRegionChange, account 
                             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                         >
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 2, pr: 5, py: 1, position: 'relative' }}>
-                                <AccountCircleIcon color="action" sx={{ fontSize: 48 }} />
+                                <AccountAvatar account={account} size={48} />
                                 <Box>
                                     <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>{account.name}</Typography>
                                     {account.email && <Typography variant="body2" color="text.secondary">{account.email}</Typography>}
