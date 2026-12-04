@@ -15,6 +15,8 @@ import type { Authenticator } from './auth/Authenticator.ts'
 import { EasyAuthAuthenticator } from './auth/EasyAuthAuthenticator.ts'
 import { NoAuthenticator } from './auth/NoAuthenticator.ts'
 import { requireAuthentication } from './auth/requireAuthentication.ts'
+import type { PhotoSource } from './photos/PhotoSource.ts'
+import { GraphPhotoSource } from './photos/GraphPhotoSource.ts'
 
 // Load environment variables
 dotenv.config()
@@ -40,9 +42,10 @@ const handleError: express.ErrorRequestHandler = (err, req, res, _next) => {
  * @param insights - The combined corps insights
  * @param authenticator - Identifies the user behind each API request, which is refused with a 401 without one
  * @param staticFolder - Folder holding the built frontend, served for every non-API path
+ * @param photoSource - Supplies signed-in users' profile photos, which are left out without one
  * @returns Configured Express app
  */
-export function createApp(insights: CorpsInsights, authenticator: Authenticator, staticFolder?: string): express.Application {
+export function createApp(insights: CorpsInsights, authenticator: Authenticator, staticFolder?: string, photoSource?: PhotoSource): express.Application {
     const app = express()
 
     // Middleware
@@ -50,7 +53,7 @@ export function createApp(insights: CorpsInsights, authenticator: Authenticator,
     app.use('/api', requireAuthentication(authenticator))
 
     // Routes
-    app.use('/api/me', createAccountRoutes(authenticator))
+    app.use('/api/me', createAccountRoutes(authenticator, photoSource))
     app.use('/api/catalogue', createCatalogueRoutes(insights))
     app.use('/api/corps', createCorpsRoutes(insights))
     app.use('/api/snapshots', createSnapshotRoutes(insights))
@@ -88,6 +91,30 @@ export function createAuthenticator(provider: string | undefined): Authenticator
         default:
             throw new Error(`AUTH_PROVIDER environment variable must be easy-auth or none, not ${JSON.stringify(provider)}`)
     }
+}
+
+/**
+ * Choose where signed-in users' profile photos come from
+ * @param provider - easy-auth fetches them from Microsoft Graph as the app registration, signed in with the app's managed identity; any other provider has none
+ * @param env - Holds the managed identity and the app registration, without which there are no photos
+ * @returns Undefined when there are no photos to fetch
+ */
+export function createPhotoSource(provider: string | undefined, env: NodeJS.ProcessEnv): PhotoSource | undefined {
+    if (provider !== 'easy-auth') {
+        return undefined
+    }
+    const {
+        IDENTITY_ENDPOINT: identityEndpoint,
+        IDENTITY_HEADER: identityHeader,
+        MANAGED_IDENTITY_CLIENT_ID: managedIdentityClientId,
+        AUTH_TENANT_ID: tenantId,
+        AUTH_CLIENT_ID: clientId
+    } = env
+    if (!identityEndpoint || !identityHeader || !managedIdentityClientId || !tenantId || !clientId) {
+        console.warn('No managed identity or app registration, so profile photos are off')
+        return undefined
+    }
+    return new GraphPhotoSource({ identityEndpoint, identityHeader, managedIdentityClientId, tenantId, clientId })
 }
 
 /**
