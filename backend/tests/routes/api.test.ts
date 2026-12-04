@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import request from 'supertest'
-import { createApp, createInsights } from '../../src/app.ts'
+import { createApp, createAuthenticator, createInsights } from '../../src/app.ts'
+import { EasyAuthAuthenticator } from '../../src/auth/EasyAuthAuthenticator.ts'
+import { NoAuthenticator } from '../../src/auth/NoAuthenticator.ts'
+import { FakeAuthenticator } from '../fakes/FakeAuthenticator.ts'
 import { dataFolder } from '../repositories/scenario.ts'
 import type { Application } from 'express'
 import type { Corps } from '../../src/models/Corps.ts'
@@ -8,10 +11,46 @@ import type { MonthlyPoint } from '../../src/models/MonthlyPoint.ts'
 import type { Snapshot } from '../../src/models/Snapshot.ts'
 
 describe('API', () => {
+    const signedIn = new FakeAuthenticator({ principal: { subject: 'user-1', claims: [] } })
     let app: Application
 
     beforeAll(async () => {
-        app = createApp(await createInsights(dataFolder))
+        app = createApp(await createInsights(dataFolder), signedIn)
+    })
+
+    describe('createAuthenticator', () => {
+        test.each([
+            ['easy-auth', EasyAuthAuthenticator],
+            ['none', NoAuthenticator]
+        ])('should choose the authenticator for %s', (provider, type) => {
+            expect(createAuthenticator(provider)).toBeInstanceOf(type)
+        })
+
+        test.each([
+            ['a missing provider', undefined],
+            ['an unknown provider', 'basic']
+        ])('should reject %s', (_, provider) => {
+            expect(() => createAuthenticator(provider)).toThrow('AUTH_PROVIDER')
+        })
+    })
+
+    describe('without a signed-in user', () => {
+        let signedOutApp: Application
+
+        beforeAll(async () => {
+            signedOutApp = createApp(await createInsights(dataFolder), new FakeAuthenticator({ principal: undefined }))
+        })
+
+        test('should refuse the API with a 401', async () => {
+            const res = await request(signedOutApp).get('/api/corps')
+            expect(res.status).toBe(401)
+            expect(res.body).toEqual({ error: expect.any(String) })
+        })
+
+        test('should still report health', async () => {
+            const res = await request(signedOutApp).get('/health')
+            expect(res.status).toBe(200)
+        })
     })
 
     describe('createInsights', () => {
@@ -165,7 +204,7 @@ describe('API', () => {
         let appWithFrontend: Application
 
         beforeAll(async () => {
-            appWithFrontend = createApp(await createInsights(dataFolder), './test-data/frontend')
+            appWithFrontend = createApp(await createInsights(dataFolder), signedIn, './test-data/frontend')
         })
 
         test.each([
