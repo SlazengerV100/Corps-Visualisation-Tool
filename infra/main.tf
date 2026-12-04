@@ -32,9 +32,10 @@ provider "azapi" {
 }
 
 locals {
-  workload          = "corpsinsights"
-  github_repository = "SlazengerV100/Corps-Visualisation-Tool"
-  auth_secret_name  = "microsoft-provider-authentication-secret"
+  workload           = "corpsinsights"
+  github_repository  = "SlazengerV100/Corps-Visualisation-Tool"
+  auth_secret_name   = "microsoft-provider-authentication-secret"
+  state_container_id = "${azurerm_resource_group.main.id}/providers/Microsoft.Storage/storageAccounts/st${local.workload}state${var.environment}/blobServices/default/containers/tfstate"
 }
 
 resource "azurerm_resource_group" "main" {
@@ -251,8 +252,36 @@ resource "azurerm_role_assignment" "plan_list_secrets" {
 }
 
 resource "azurerm_role_assignment" "plan_state" {
-  scope                = "${azurerm_resource_group.main.id}/providers/Microsoft.Storage/storageAccounts/st${local.workload}state${var.environment}/blobServices/default/containers/tfstate"
+  scope                = local.state_container_id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_user_assigned_identity" "apply" {
+  name                = "id-${local.workload}-apply-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+resource "azurerm_federated_identity_credential" "apply" {
+  name                      = "github-${var.environment}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.apply.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${local.github_repository}:environment:${var.environment}"
+}
+
+resource "azurerm_role_assignment" "apply" {
+  scope                = "/subscriptions/${var.subscription_id}"
+  role_definition_name = "Owner"
+  principal_id         = azurerm_user_assigned_identity.apply.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "apply_state" {
+  scope                = local.state_container_id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.apply.principal_id
   principal_type       = "ServicePrincipal"
 }

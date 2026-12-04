@@ -18,6 +18,11 @@ output "plan_client_id" {
   value       = azurerm_user_assigned_identity.plan.client_id
 }
 
+output "apply_client_id" {
+  description = "Client ID of the identity GitHub Actions applies merged changes as, for the environment's TERRAFORM_APPLY_CLIENT_ID variable."
+  value       = azurerm_user_assigned_identity.apply.client_id
+}
+
 output "app_url" {
   description = "Public URL of the container app, reachable only from the allowed IP ranges."
   value       = "https://${azurerm_container_app.main.ingress[0].fqdn}"
