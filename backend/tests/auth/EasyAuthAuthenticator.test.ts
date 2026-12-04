@@ -28,11 +28,24 @@ describe('EasyAuthAuthenticator', () => {
 
         expect(res.body.principal).toEqual({
             subject: 'user-1',
+            name: 'Test User',
+            email: 'test@example.com',
             claims: [
                 { type: 'name', value: 'Test User' },
                 { type: 'preferred_username', value: 'test@example.com' }
             ]
         })
+    })
+
+    test.each([
+        ['their email without a name claim', [{ typ: 'preferred_username', val: 'test@example.com' }], 'test@example.com'],
+        ['their user ID without a name or email claim', [], 'user-1']
+    ])('should name the user by %s', async (_, claims, name) => {
+        const res = await request(app).get('/')
+            .set('X-MS-CLIENT-PRINCIPAL-ID', 'user-1')
+            .set('X-MS-CLIENT-PRINCIPAL', Buffer.from(JSON.stringify({ claims })).toString('base64'))
+
+        expect(res.body.principal.name).toBe(name)
     })
 
     test.each([

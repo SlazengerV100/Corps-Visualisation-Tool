@@ -11,7 +11,8 @@ import type { MonthlyPoint } from '../../src/models/MonthlyPoint.ts'
 import type { Snapshot } from '../../src/models/Snapshot.ts'
 
 describe('API', () => {
-    const signedIn = new FakeAuthenticator({ principal: { subject: 'user-1', claims: [] } })
+    const links = { signOut: '/sign-out', switchAccount: '/switch-account' }
+    const signedIn = new FakeAuthenticator({ principal: { subject: 'user-1', name: 'Test User', email: 'test@example.com', claims: [] }, links })
     let app: Application
 
     beforeAll(async () => {
@@ -68,6 +69,20 @@ describe('API', () => {
             const res = await request(app).get('/health')
             expect(res.status).toBe(200)
             expect(res.body.status).toBe('OK')
+        })
+    })
+
+    describe('GET /api/me', () => {
+        test('should return the signed-in user and the links to sign out or switch account', async () => {
+            const res = await request(app).get('/api/me')
+            expect(res.status).toBe(200)
+            expect(res.body).toEqual({ name: 'Test User', email: 'test@example.com', links })
+        })
+
+        test('should leave out the links when the authenticator has none', async () => {
+            const res = await request(createApp(await createInsights(dataFolder), new NoAuthenticator())).get('/api/me')
+            expect(res.status).toBe(200)
+            expect(res.body).toEqual({ name: 'Local user' })
         })
     })
 
