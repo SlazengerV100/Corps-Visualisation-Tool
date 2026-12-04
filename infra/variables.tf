@@ -19,9 +19,16 @@ variable "location" {
   default     = "newzealandnorth"
 }
 
+variable "register_resource_providers" {
+  description = "Whether to register the resource providers the resources need. GitHub Actions turns this off, as its identities can't act on the whole subscription."
+  type        = bool
+  default     = true
+}
+
 variable "allowed_ip_ranges" {
   description = "CIDR ranges allowed to reach the app, keyed by rule name. Every other address is refused."
   type        = map(string)
+  sensitive   = true
 
   validation {
     condition     = length(var.allowed_ip_ranges) > 0

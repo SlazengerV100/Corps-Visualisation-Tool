@@ -23,7 +23,7 @@ provider "azurerm" {
   features {}
   tenant_id                      = var.tenant_id
   subscription_id                = var.subscription_id
-  resource_providers_to_register = ["Microsoft.App", "Microsoft.ManagedIdentity"]
+  resource_providers_to_register = var.register_resource_providers ? ["Microsoft.App", "Microsoft.ManagedIdentity"] : []
 }
 
 provider "azapi" {
@@ -143,12 +143,12 @@ resource "azurerm_container_app" "main" {
     }
 
     dynamic "ip_security_restriction" {
-      for_each = var.allowed_ip_ranges
+      for_each = nonsensitive(toset(keys(var.allowed_ip_ranges)))
 
       content {
         name             = ip_security_restriction.key
         action           = "Allow"
-        ip_address_range = ip_security_restriction.value
+        ip_address_range = var.allowed_ip_ranges[ip_security_restriction.key]
       }
     }
   }
@@ -205,4 +205,60 @@ resource "azurerm_role_assignment" "deploy" {
   role_definition_name = "Container Apps Contributor"
   principal_id         = azurerm_user_assigned_identity.deploy.principal_id
   principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_user_assigned_identity" "plan" {
+  name                = "id-${local.workload}-plan-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+resource "azurerm_federated_identity_credential" "plan" {
+  name                      = "github-pull-request"
+  user_assigned_identity_id = azurerm_user_assigned_identity.plan.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${local.github_repository}:pull_request"
+}
+
+resource "azurerm_role_assignment" "plan_read" {
+  scope                = azurerm_resource_group.main.id
+  role_definition_name = "Reader"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "plan_storage_keys" {
+  scope                = azurerm_storage_account.data.id
+  role_definition_name = "Reader and Data Access"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "plan_app_secrets" {
+  scope                = azurerm_container_app.main.id
+  role_definition_name = "Container Apps Operator"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "plan_state" {
+  scope                = "${azurerm_resource_group.main.id}/providers/Microsoft.Storage/storageAccounts/st${local.workload}state${var.environment}/blobServices/default/containers/tfstate"
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_user_assigned_identity" "apply" {
+  name                = "id-${local.workload}-apply-${var.environment}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+resource "azurerm_federated_identity_credential" "apply" {
+  name                      = "github-${var.environment}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.apply.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${local.github_repository}:environment:${var.environment}"
 }

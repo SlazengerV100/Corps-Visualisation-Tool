@@ -5,6 +5,12 @@ on:
     paths:
       - infra/**
       - .github/workflows/terraform.yml
+  push:
+    branches:
+      - main
+    paths:
+      - infra/**
+      - .github/workflows/terraform.yml
 
 permissions:
   contents: read
@@ -22,3 +28,65 @@ jobs:
       - uses: dflook/terraform-validate@v3
         with:
           path: infra
+
+  plan:
+    needs: validate
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    concurrency:
+      group: terraform-plan-dev
+      cancel-in-progress: false
+    env:
+      ARM_USE_OIDC: true
+      ARM_CLIENT_ID: ${{ vars.TERRAFORM_PLAN_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dflook/terraform-plan@v3
+        with: &dev
+          path: infra
+          workspace: dev
+          label: dev
+          backend_config: |
+            tenant_id=${{ vars.AZURE_TENANT_ID }}
+            storage_account_name=stcorpsinsightsstatedev
+          variables: |
+            environment        = "dev"
+            tenant_id          = "${{ vars.AZURE_TENANT_ID }}"
+            subscription_id    = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
+            allowed_ip_ranges  = ${{ secrets.ALLOWED_IP_RANGES }}
+            auth_client_id     = "${{ vars.AUTH_CLIENT_ID }}"
+            auth_client_secret = "${{ secrets.AUTH_CLIENT_SECRET }}"
+
+            register_resource_providers = false
+
+  apply:
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    concurrency:
+      group: terraform-apply-dev
+      cancel-in-progress: false
+    env:
+      ARM_USE_OIDC: true
+      ARM_CLIENT_ID: ${{ vars.TERRAFORM_APPLY_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dflook/terraform-apply@v3
+        with: *dev
