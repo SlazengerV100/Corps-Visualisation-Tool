@@ -8,6 +8,7 @@ Terraform for the Azure resources that host Corps Analytics. Each environment li
 | Storage account and `data` Azure Files share | Holds the CSV exports. The app reads them as plain files. |
 | Container Apps environment `cae-corpsinsights-<environment>` | Hosts the app. It has no Log Analytics workspace, so logs are streamed only. |
 | Container app `ca-corpsinsights-<environment>` | Runs the published image with the `data` share mounted read-only at `/data`. It scales to zero when idle and starts on the first request. |
+| Managed identity `id-corpsinsights-app-<environment>` | What the container app runs as. The app registration trusts it, so the app can sign in to Microsoft Graph as the app registration, without a secret, to read signed-in users' profile photos. |
 | Container app authentication (Easy Auth) | Sends anyone not signed in to the Microsoft sign-in page, through an Entra app registration created by hand. Configured with the `azapi` provider, as `azurerm` has no resource for it. |
 | Managed identity `id-corpsinsights-deploy-<environment>` | What GitHub Actions signs in as to deploy new images. |
 
@@ -48,6 +49,8 @@ For each environment:
     | Redirect URI | Web, `https://<app address>/.auth/login/aad/callback`. For a new environment, add it once the first apply has created the app and `terraform output app_url` gives its address. |
     | Authentication → Settings → ID tokens | On |
     | Certificates & secrets | Add a client secret, and copy its value into `auth_client_secret`. Note its expiry: sign-in fails once it expires, until you add a new one and apply again. |
+    | Certificates & secrets → Federated credentials | Add a credential for the **Managed Identity** scenario, choosing `id-corpsinsights-app-<environment>` (`terraform output app_identity_name`). For a new environment, add it once the first apply has created the identity. |
+    | API permissions | Add Microsoft Graph's `ProfilePhoto.Read.All` application permission, alongside the delegated sign-in permissions already there. |
 
 1. Under **Microsoft Entra ID → Enterprise applications**, open the same app. Under **Properties**, set **Assignment required** to **Yes**, and under **Users and groups**, assign each person who may use the app.
 
@@ -77,6 +80,8 @@ After the first apply, create a GitHub environment with the same name under **Se
 | `AZURE_SUBSCRIPTION_ID` | The `subscription_id` from the variable file. |
 
 For `prod`, also add yourself as a required reviewer, so nothing deploys there without your approval.
+
+Then an admin of the environment's tenant (a Global Administrator or Privileged Role Administrator) opens the app registration's **API permissions** and selects **Grant admin consent for \<tenant\>**. That grants every permission listed there on behalf of everyone, so nobody is asked to consent to anything when they sign in. Until it's granted, everyone's initials show in place of their photo.
 
 Each environment's state lives in its own state storage account. It contains the data storage account's keys, so never commit it. The repository is public.
 
