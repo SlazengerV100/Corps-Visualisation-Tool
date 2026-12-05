@@ -9,6 +9,7 @@ import Menu from '@mui/material/Menu'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import Avatar from '@mui/material/Avatar'
+import Chip from '@mui/material/Chip'
 import { blueGrey, brown, deepOrange, deepPurple, green, indigo, pink, purple, red, teal } from '@mui/material/colors'
 import CloseIcon from '@mui/icons-material/Close'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -84,11 +85,12 @@ function AccountAvatar({ account, size }: { account: Account, size: number }) {
     )
 }
 
-export default function ButtonAppBar({ region, regions, onRegionChange, account }: {
+export default function ButtonAppBar({ region, regions, onRegionChange, account, environmentLabel }: {
     region: string
     regions: string[]
     onRegionChange: (region: string) => void
     account: Account | null | undefined
+    environmentLabel?: string
 }) {
     const location = useLocation()
     const theme = useTheme()
@@ -111,6 +113,9 @@ export default function ButtonAppBar({ region, regions, onRegionChange, account 
                     <Typography variant="h6" component="div">
                         Corps Analytics
                     </Typography>
+                    {environmentLabel && (
+                        <Chip label={environmentLabel} color="warning" size="small" title={`The ${environmentLabel.toLowerCase()} version of Corps Analytics, not the live one`} />
+                    )}
 
                     <Box sx={{ display: 'flex', gap: 1, ml: 2 }}>
                         <Button

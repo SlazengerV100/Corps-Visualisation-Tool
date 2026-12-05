@@ -39,14 +39,23 @@ const handleError: express.ErrorRequestHandler = (err, req, res, _next) => {
 
 /**
  * Create and configure the Express application
- * @param insights - The combined corps insights
+ * @param insights - The combined corps insights, or their loading: until it settles the frontend is served, /api/status reports starting and the data routes answer 503. The caller handles a failed load
  * @param authenticator - Identifies the user behind each API request, which is refused with a 401 without one
  * @param staticFolder - Folder holding the built frontend, served for every non-API path
  * @param photoSource - Supplies signed-in users' profile photos, which are left out without one
+ * @param environmentLabel - Names a non-production environment, such as Test, for the frontend to show; left out in production
  * @returns Configured Express app
  */
-export function createApp(insights: CorpsInsights, authenticator: Authenticator, staticFolder?: string, photoSource?: PhotoSource): express.Application {
+export function createApp(insights: CorpsInsights | Promise<CorpsInsights>, authenticator: Authenticator, staticFolder?: string, photoSource?: PhotoSource, environmentLabel?: string): express.Application {
     const app = express()
+    const dataRoutes = express.Router()
+    let starting = true
+    Promise.resolve(insights).then(loaded => {
+        dataRoutes.use('/catalogue', createCatalogueRoutes(loaded))
+        dataRoutes.use('/corps', createCorpsRoutes(loaded))
+        dataRoutes.use('/snapshots', createSnapshotRoutes(loaded))
+        starting = false
+    }, () => undefined)
 
     // Middleware
     app.use(express.json())
@@ -54,9 +63,17 @@ export function createApp(insights: CorpsInsights, authenticator: Authenticator,
 
     // Routes
     app.use('/api/me', createAccountRoutes(authenticator, photoSource))
-    app.use('/api/catalogue', createCatalogueRoutes(insights))
-    app.use('/api/corps', createCorpsRoutes(insights))
-    app.use('/api/snapshots', createSnapshotRoutes(insights))
+    app.get('/api/status', (req, res) => {
+        res.json({ starting, environmentLabel })
+    })
+    app.use('/api', (req, res, next) => {
+        if (starting) {
+            res.status(503).json({ error: 'Corps Analytics is starting up' })
+            return
+        }
+        next()
+    })
+    app.use('/api', dataRoutes)
 
     // Health check endpoint
     app.get('/health', (req, res) => {

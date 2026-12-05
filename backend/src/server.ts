@@ -5,12 +5,12 @@ import { createApp, createAuthenticator, createInsights, createPhotoSource } fro
  */
 async function startServer() {
     try {
-        // Load every source once before accepting traffic
+        // Load every source once, accepting traffic meanwhile so the frontend can show that it is starting up
         const authenticator = createAuthenticator(process.env.AUTH_PROVIDER)
-        const insights = await createInsights(process.env.DATA_FOLDER)
+        const insights = createInsights(process.env.DATA_FOLDER)
 
         // Create Express app
-        const app = createApp(insights, authenticator, process.env.STATIC_FOLDER, createPhotoSource(process.env.AUTH_PROVIDER, process.env))
+        const app = createApp(insights, authenticator, process.env.STATIC_FOLDER, createPhotoSource(process.env.AUTH_PROVIDER, process.env), process.env.ENVIRONMENT_LABEL)
 
         // Start server
         const PORT = process.env.PORT || 8080
@@ -40,7 +40,9 @@ async function startServer() {
                 process.exit(0)
             })
         })
-        
+
+        await insights
+        console.log('Data loaded')
     } catch (error) {
         console.error('Failed to start server:', error)
         process.exit(1)

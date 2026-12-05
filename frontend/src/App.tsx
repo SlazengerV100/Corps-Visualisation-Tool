@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import AppBar, { type Account } from './components/common/AppBar.tsx'
 import OverviewPage from './pages/OverviewPage.tsx'
 import MapPage from './pages/MapPage.tsx'
+import StartingPage from './pages/StartingPage.tsx'
 
 const theme = createTheme({
     typography: {
@@ -19,12 +20,59 @@ const theme = createTheme({
 
 const openingRegion = 'New Zealand'
 
+const statusPollMilliseconds = 2000
+
+interface Status {
+    starting: boolean
+    environmentLabel?: string
+}
+
 function App() {
     const [region, setRegion] = useState(openingRegion)
     const [regions, setRegions] = useState<string[]>([openingRegion])
     const [account, setAccount] = useState<Account | null>()
+    const [status, setStatus] = useState<Status>()
+    const ready = status?.starting === false
 
     useEffect(() => {
+        let active = true
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const fetchStatus = async () => {
+            try {
+                const response = await fetch('/api/status')
+                if (!active) {
+                    return
+                }
+                if (!response.ok) {
+                    setStatus({ starting: false })
+                    return
+                }
+                const latest: Status = await response.json()
+                if (!active) {
+                    return
+                }
+                setStatus(latest)
+                if (latest.starting) {
+                    timer = setTimeout(() => void fetchStatus(), statusPollMilliseconds)
+                }
+            } catch {
+                console.error('Failed to fetch whether the app has started')
+                if (active) {
+                    timer = setTimeout(() => void fetchStatus(), statusPollMilliseconds)
+                }
+            }
+        }
+        void fetchStatus()
+        return () => {
+            active = false
+            clearTimeout(timer)
+        }
+    }, [])
+
+    useEffect(() => {
+        if (!ready) {
+            return
+        }
         const fetchRegions = async () => {
             try {
                 const response = await fetch('/api/catalogue')
@@ -38,7 +86,7 @@ function App() {
             }
         }
         void fetchRegions()
-    }, [])
+    }, [ready])
 
     useEffect(() => {
         const fetchAccount = async () => {
@@ -80,16 +128,19 @@ function App() {
                 height: '100vh',
                 overflow: 'hidden' // Prevent any scrollbars on the main container
             }}>
-                <Router>
-                    <AppBar region={region} regions={regions} onRegionChange={setRegion} account={account} />
-                    <Toolbar />
-                    <Box sx={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
-                        <Routes>
-                            <Route path="/" element={<OverviewPage region={region} />} />
-                            <Route path="/map" element={<MapPage region={region} />} />
-                        </Routes>
-                    </Box>
-                </Router>
+                {status?.starting && <StartingPage environmentLabel={status.environmentLabel} />}
+                {ready && (
+                    <Router>
+                        <AppBar region={region} regions={regions} onRegionChange={setRegion} account={account} environmentLabel={status.environmentLabel} />
+                        <Toolbar />
+                        <Box sx={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
+                            <Routes>
+                                <Route path="/" element={<OverviewPage region={region} />} />
+                                <Route path="/map" element={<MapPage region={region} />} />
+                            </Routes>
+                        </Box>
+                    </Router>
+                )}
             </Box>
         </ThemeProvider>
     )

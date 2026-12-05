@@ -9,6 +9,7 @@ import { FakeAuthenticator } from '../fakes/FakeAuthenticator.ts'
 import { dataFolder } from '../repositories/scenario.ts'
 import type { Application } from 'express'
 import type { Corps } from '../../src/models/Corps.ts'
+import type { CorpsInsights } from '../../src/services/CorpsInsights.ts'
 import type { MonthlyPoint } from '../../src/models/MonthlyPoint.ts'
 import type { Snapshot } from '../../src/models/Snapshot.ts'
 
@@ -95,6 +96,39 @@ describe('API', () => {
             const res = await request(app).get('/health')
             expect(res.status).toBe(200)
             expect(res.body.status).toBe('OK')
+        })
+    })
+
+    describe('GET /api/status', () => {
+        const loading = new Promise<CorpsInsights>(() => undefined)
+
+        test('should report ready once the data has loaded', async () => {
+            const res = await request(app).get('/api/status')
+            expect(res.status).toBe(200)
+            expect(res.body).toEqual({ starting: false })
+        })
+
+        test('should report starting, with the environment label, while the data loads', async () => {
+            const res = await request(createApp(loading, signedIn, undefined, undefined, 'Test')).get('/api/status')
+            expect(res.status).toBe(200)
+            expect(res.body).toEqual({ starting: true, environmentLabel: 'Test' })
+        })
+
+        test('should refuse data with a 503 while the data loads', async () => {
+            const res = await request(createApp(loading, signedIn)).get('/api/corps')
+            expect(res.status).toBe(503)
+            expect(res.body).toEqual({ error: expect.any(String) })
+        })
+
+        test('should still return the signed-in user while the data loads', async () => {
+            const res = await request(createApp(loading, signedIn)).get('/api/me')
+            expect(res.status).toBe(200)
+        })
+
+        test('should still serve the frontend while the data loads', async () => {
+            const res = await request(createApp(loading, signedIn, './test-data/frontend')).get('/')
+            expect(res.status).toBe(200)
+            expect(res.text).toContain('Corps Visualisation Tool')
         })
     })
 
