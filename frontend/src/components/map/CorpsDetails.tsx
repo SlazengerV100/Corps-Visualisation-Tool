@@ -15,6 +15,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
 } from '@mui/material';
@@ -215,7 +216,7 @@ const LocalAreaSection = ({ corps }: { corps: Corps }) => {
         At 30 June {localArea.year}, {localArea.population.toLocaleString('en-NZ')} people across {localArea.areas.length === 1 ? '1 area' : `${localArea.areas.length} areas`} live nearer this corps than any other; an area split between corps counts only the share living nearest this one.
         Everyone in the corps' own area counts; further away, people count by the share of New Zealanders who travel that far to work (2023 Census).
       </Typography>
-      {/* The areas sit beside the age profile and trend when the panel is wide enough, otherwise above them */}
+      {/* The areas sit beside the age profile and trend when the panel is wide enough, scrolling within their height, otherwise above them */}
       <Box sx={{ containerType: 'inline-size' }}>
         <Box
           sx={{
@@ -225,24 +226,28 @@ const LocalAreaSection = ({ corps }: { corps: Corps }) => {
             gridTemplateAreas: { '@': '"areas" "profile"', '@md': '"profile areas"' },
           }}
         >
-          <Table size="small" sx={{ gridArea: 'areas', alignSelf: 'start', mb: 2 }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Area</TableCell>
-                <TableCell align="right">Share</TableCell>
-                <TableCell align="right">People reached</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {localArea.areas.map(area => (
-                <TableRow key={area.name}>
-                  <TableCell>{area.name}</TableCell>
-                  <TableCell align="right">{area.share < 1 ? `${Math.round(area.share * 100)}%` : 'All'}</TableCell>
-                  <TableCell align="right">{Math.round(area.reach * 100)}%</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <Box sx={{ gridArea: 'areas', position: 'relative', mb: { '@': 2, '@md': 0 } }}>
+            <TableContainer sx={{ position: { '@md': 'absolute' }, inset: 0, overflowY: 'auto' }}>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Area</TableCell>
+                    <TableCell align="right">Share</TableCell>
+                    <TableCell align="right">People reached</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {localArea.areas.map(area => (
+                    <TableRow key={area.name}>
+                      <TableCell>{area.name}</TableCell>
+                      <TableCell align="right">{area.share < 1 ? `${Math.round(area.share * 100)}%` : 'All'}</TableCell>
+                      <TableCell align="right">{Math.round(area.reach * 100)}%</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
 
           <Box sx={{ gridArea: 'profile', minWidth: 0 }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
