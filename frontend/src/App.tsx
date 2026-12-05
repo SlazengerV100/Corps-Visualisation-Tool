@@ -22,7 +22,7 @@ const openingRegion = 'New Zealand'
 function App() {
     const [region, setRegion] = useState(openingRegion)
     const [regions, setRegions] = useState<string[]>([openingRegion])
-    const [account, setAccount] = useState<Account>()
+    const [account, setAccount] = useState<Account | null>()
 
     useEffect(() => {
         const fetchRegions = async () => {
@@ -45,11 +45,13 @@ function App() {
             try {
                 const response = await fetch('/api/me')
                 if (!response.ok) {
+                    setAccount(null)
                     return
                 }
                 setAccount(await response.json())
             } catch {
                 console.error('Failed to fetch the signed-in user')
+                setAccount(null)
             }
         }
         void fetchAccount()
