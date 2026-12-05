@@ -9,24 +9,15 @@ import { styled } from '@mui/material/styles'
 const Slider = styled(MUISlider)(({ theme }) => ({
     color: theme.palette.primary.main,
     height: 6,
-    '& .MuiSlider-track': {
-        border: 'none',
-        backgroundColor: theme.palette.primary.main
-    },
     '& .MuiSlider-thumb': {
         height: 20,
         width: 20,
+        zIndex: 2,
         backgroundColor: theme.palette.background.paper,
         border: `2px solid ${theme.palette.primary.main}`,
         '&:focus, &:hover, &.Mui-active, &.Mui-focusVisible': {
             boxShadow: `0px 0px 0px 8px ${theme.palette.primary.main}33`,
         },
-    },
-    '& .MuiSlider-thumb[data-index="0"], & .MuiSlider-thumb[data-index="2"]': {
-        width: 6,
-        borderRadius: 3,
-        border: 'none',
-        backgroundColor: theme.palette.primary.main,
     },
     '& .MuiSlider-rail': {
         opacity: 0.3,
@@ -34,6 +25,34 @@ const Slider = styled(MUISlider)(({ theme }) => ({
     },
     '& .MuiSlider-markLabel': {
         fontSize: 12,
+    },
+}))
+
+// Laid over the year slider; only its handles take the pointer, and they sit under the year thumb so it wins where they overlap
+const SpanSlider = styled(MUISlider)(({ theme }) => ({
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    color: theme.palette.primary.main,
+    height: 6,
+    pointerEvents: 'none',
+    '& .MuiSlider-rail': {
+        display: 'none',
+    },
+    '& .MuiSlider-track': {
+        border: 'none',
+        backgroundColor: theme.palette.primary.main,
+    },
+    '& .MuiSlider-thumb': {
+        height: 20,
+        width: 6,
+        borderRadius: 3,
+        zIndex: 1,
+        pointerEvents: 'auto',
+        backgroundColor: theme.palette.primary.main,
+        '&:focus, &:hover, &.Mui-active, &.Mui-focusVisible': {
+            boxShadow: `0px 0px 0px 8px ${theme.palette.primary.main}33`,
+        },
     },
 }))
 
@@ -83,12 +102,18 @@ export default function AnimationPanel({year, setYear, years}: {
         return () => clearInterval(intervalRef.current)
     }, [playing, setYear, start, end])
 
-    const handleSliderChange = (_: Event, newValue: number | number[]) => {
+    const handleYearChange = (_: Event, newValue: number | number[]) => {
+        if (Array.isArray(newValue)) return
+        setPlaying(false)
+        setYear(Math.min(Math.max(newValue, start), end))
+    }
+
+    const handleSpanChange = (_: Event, newValue: number | number[]) => {
         if (!Array.isArray(newValue)) return
-        const [newStart, newYear, newEnd] = newValue
+        const [newStart, newEnd] = newValue
         setPlaying(false)
         setSpan([newStart, newEnd])
-        setYear(newYear)
+        setYear(prev => prev === null ? prev : Math.min(Math.max(prev, newStart), newEnd))
     }
 
     if (years.length === 0 || year === null) {
@@ -101,16 +126,25 @@ export default function AnimationPanel({year, setYear, years}: {
                 {playing ? <PauseIcon /> : <PlayArrowIcon />}
             </IconButton>
 
-            <Box sx={{ flexGrow: 1 }}>
+            <Box sx={{ flexGrow: 1, position: 'relative' }}>
                 <Slider
-                    value={[start, year, end]}
+                    value={year}
                     min={MIN_YEAR}
                     max={MAX_YEAR}
                     step={1}
                     marks={yearMarks}
+                    track={false}
+                    aria-label="Year"
+                    onChange={handleYearChange}
+                />
+                <SpanSlider
+                    value={[start, end]}
+                    min={MIN_YEAR}
+                    max={MAX_YEAR}
+                    step={1}
                     disableSwap
-                    getAriaLabel={index => ['Animation start', 'Year', 'Animation end'][index]}
-                    onChange={handleSliderChange}
+                    getAriaLabel={index => ['Animation start', 'Animation end'][index]}
+                    onChange={handleSpanChange}
                 />
             </Box>
         </Box>
