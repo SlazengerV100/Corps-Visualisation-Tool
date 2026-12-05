@@ -11,7 +11,8 @@ import IconButton from '@mui/material/IconButton'
 import Avatar from '@mui/material/Avatar'
 import { blueGrey, brown, deepOrange, deepPurple, green, indigo, pink, purple, red, teal } from '@mui/material/colors'
 import CloseIcon from '@mui/icons-material/Close'
-import { useState } from 'react'
+import CircularProgress from '@mui/material/CircularProgress'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTheme, type SxProps, type Theme } from '@mui/material/styles'
 
@@ -44,8 +45,27 @@ export interface Account {
 // Colours for initials, dark enough for white text, leaving out blue so the avatar stands out on the app bar
 const avatarColours = [red, pink, purple, deepPurple, indigo, teal, green, deepOrange, brown, blueGrey].map(c => c[700])
 
-// The user's photo, or their initials when they have none or it fails to load, on a colour that is always the same for them
+// A spinner while the photo loads, then the photo, or their initials when they have none or it fails to load, on a colour that is always the same for them
 function AccountAvatar({ account, size }: { account: Account, size: number }) {
+    const [photo, setPhoto] = useState<'loading' | 'loaded' | 'failed'>(account.photo ? 'loading' : 'failed')
+
+    useEffect(() => {
+        if (!account.photo) {
+            return undefined
+        }
+        let active = true
+        const image = new Image()
+        image.addEventListener('load', () => active && setPhoto('loaded'))
+        image.addEventListener('error', () => active && setPhoto('failed'))
+        image.src = account.photo
+        return () => {
+            active = false
+        }
+    }, [account.photo])
+
+    if (photo === 'loading') {
+        return <CircularProgress size={size} color="inherit" aria-label="Loading profile photo" />
+    }
     const words = account.name.split(/\s+/).filter(Boolean)
     const initials = words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : account.name[0]
     const key = account.email ?? account.name
@@ -55,7 +75,7 @@ function AccountAvatar({ account, size }: { account: Account, size: number }) {
     }
     return (
         <Avatar
-            src={account.photo}
+            src={photo === 'loaded' ? account.photo : undefined}
             alt={account.name}
             sx={{ width: size, height: size, fontSize: size * 0.4, bgcolor: avatarColours[hash % avatarColours.length] }}
         >
@@ -68,7 +88,7 @@ export default function ButtonAppBar({ region, regions, onRegionChange, account 
     region: string
     regions: string[]
     onRegionChange: (region: string) => void
-    account?: Account
+    account: Account | null | undefined
 }) {
     const location = useLocation()
     const theme = useTheme()
@@ -124,6 +144,11 @@ export default function ButtonAppBar({ region, regions, onRegionChange, account 
                         {regions.map(r => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                     </Select>
 
+                    {account === undefined && (
+                        <Box sx={{ display: 'flex', p: 0.5 }}>
+                            <CircularProgress size={40} color="inherit" aria-label="Loading account" />
+                        </Box>
+                    )}
                     {account && (
                         <IconButton
                             color="inherit"
