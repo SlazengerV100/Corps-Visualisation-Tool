@@ -146,6 +146,14 @@ resource "azurerm_container_app" "main" {
         value = azurerm_user_assigned_identity.app.client_id
       }
 
+      dynamic "env" {
+        for_each = var.environment_label == null ? [] : [var.environment_label]
+        content {
+          name  = "ENVIRONMENT_LABEL"
+          value = env.value
+        }
+      }
+
       volume_mounts {
         name = "data"
         path = "/data"

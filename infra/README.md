@@ -36,6 +36,7 @@ For each environment:
     | tenant_id | The Entra tenant that owns the subscription. |
     | subscription_id | The Azure subscription to deploy into. |
     | location | Optional. Defaults to `newzealandnorth`. |
+    | environment_label | Optional. A label such as `Test` that the app shows on every page, so nobody mistakes the environment for the live one. Leave it out in production. |
     | auth_client_id | The app registration's Application (client) ID, from the step below. |
     | auth_client_secret | The app registration's client secret value, from the step below. Keep it only in the variable file, which is gitignored. |
 
@@ -110,7 +111,7 @@ Upload the CSV exports to the root of the `data` share, for example:
 az storage file upload-batch --account-name stcorpsinsightsdev --destination data --source <path to data folder>
 ```
 
-The app reads the data once at start-up and refuses to start if a file is missing. After changing the data, restart the app so it reads the new files:
+The app reads the data once at start-up, showing a starting-up page meanwhile, and exits if a file is missing. After changing the data, restart the app so it reads the new files:
 
 ```sh
 az containerapp revision restart --name ca-corpsinsights-dev --resource-group rg-corpsinsights-dev --revision <revision name>

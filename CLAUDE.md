@@ -21,7 +21,7 @@ The source CSV exports are not in the repository; point `DATA_FOLDER` at a local
 
 ## Deployment
 
-The backend scales to zero and starts on the first request, so start-up time matters. Data is read once at start-up, and the server refuses to start if a source file is missing.
+The backend scales to zero and starts on the first request, so start-up time matters. Data is read once at start-up. The server listens while it loads, so the frontend can show a starting-up page while the API answers 503, and exits if a source file is missing.
 
 ## Working in this repo
 
