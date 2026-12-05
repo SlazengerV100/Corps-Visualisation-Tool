@@ -12,7 +12,7 @@ Terraform for the Azure resources that host Corps Analytics. Each environment li
 | Container app authentication (Easy Auth) | Sends anyone not signed in to the Microsoft sign-in page, through an Entra app registration created by hand. Configured with the `azapi` provider, as `azurerm` has no resource for it. |
 | Managed identity `id-corpsinsights-deploy-<environment>` | What GitHub Actions signs in as to deploy new images. |
 
-The container app only accepts requests from the IP ranges in `allowed_ip_ranges`.
+The container app accepts requests from anywhere, and only people assigned to the app registration can sign in. It runs at most one replica, which caps compute cost if someone floods it with requests.
 
 ## Prerequisites
 
@@ -36,7 +36,6 @@ For each environment:
     | tenant_id | The Entra tenant that owns the subscription. |
     | subscription_id | The Azure subscription to deploy into. |
     | location | Optional. Defaults to `newzealandnorth`. |
-    | allowed_ip_ranges | CIDR ranges allowed to reach the app, keyed by a name for each rule, for example `{ home = "203.0.113.4/32" }`. At least one is required. |
     | auth_client_id | The app registration's Application (client) ID, from the step below. |
     | auth_client_secret | The app registration's client secret value, from the step below. Keep it only in the variable file, which is gitignored. |
 
@@ -102,8 +101,6 @@ Always apply from the `main` checkout (not a branch), making sure that the lates
 1. Run `terraform plan -var-file=<environment>.tfvars -out=tfplan` and review the plan. Look out for any resource it would replace or destroy.
 1. Run `terraform apply tfplan`.
 1. Run `terraform output app_url` for the app's address.
-
-If your IP address changes, update `allowed_ip_ranges` and apply again.
 
 ## Data
 

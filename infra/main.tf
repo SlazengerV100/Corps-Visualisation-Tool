@@ -167,16 +167,6 @@ resource "azurerm_container_app" "main" {
       latest_revision = true
       percentage      = 100
     }
-
-    dynamic "ip_security_restriction" {
-      for_each = var.allowed_ip_ranges
-
-      content {
-        name             = ip_security_restriction.key
-        action           = "Allow"
-        ip_address_range = ip_security_restriction.value
-      }
-    }
   }
 
   lifecycle {
