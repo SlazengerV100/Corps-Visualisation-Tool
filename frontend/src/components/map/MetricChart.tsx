@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import type { ChartPoint, MatchLine, TimeRange, Unit } from './CorpsDetails.tsx';
 
@@ -17,6 +17,7 @@ interface DrawnChart {
   xOf: (d: ChartPoint) => number
   y: d3.ScaleLinear<number, number>
   floored: (d: ChartPoint) => number
+  animate: boolean
   addDots: (parent: d3.Selection<SVGGElement, unknown, null, undefined>, points: ChartPoint[]) => d3.Selection<SVGCircleElement, ChartPoint, SVGGElement, unknown>
 }
 
@@ -34,26 +35,36 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
   lastYear: number
   height?: number
 }) => {
-  const svgRef = useRef<SVGSVGElement>(null);
+  const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
   const chartRef = useRef<DrawnChart | null>(null);
+  // What the chart last drew, so redrawing it at a new width doesn't animate it in again
+  const drawnFor = useRef<unknown[]>([]);
 
   useEffect(() => {
-    const svgElement = svgRef.current
+    if (!svgElement) return undefined
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    observer.observe(svgElement)
+    return () => observer.disconnect()
+  }, [svgElement])
+
+  useEffect(() => {
     chartRef.current = null
-    if (!svgElement || !data || data.length === 0) return undefined
+    if (!svgElement || width === null || !data || data.length === 0) return undefined
+    const drawing = [data, projected, matches, timeRange, selectedMetric, unit, firstYear, lastYear, height]
+    const animate = drawing.some((value, i) => value !== drawnFor.current[i])
+    drawnFor.current = drawing
+    const duration = (ms: number) => animate ? ms : 0
 
     // Clear any existing chart
     d3.select(svgElement).selectAll('*').remove();
 
-    // Create SVG
     const svg = d3.select(svgElement)
-        .attr('width', '100%')
-        .attr('height', height);
 
     // Set margins
     const margin = { top: 20, right: 30, bottom: 40, left: 70 };
     const format = unitFormats[unit];
-    const innerWidth = svgElement.getBoundingClientRect().width - margin.left - margin.right;
+    const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
 
     // Determine if data is monthly or yearly based on data structure
@@ -182,7 +193,7 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .attr('stroke-dasharray', pathLength)
       .attr('stroke-dashoffset', pathLength)
       .transition()
-      .duration(1000)
+      .duration(duration(1000))
       .attr('stroke-dashoffset', 0);
 
     // Add tooltip functionality
@@ -300,27 +311,27 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
     addDots(g, data)
       .attr('opacity', 0)
       .transition()
-      .duration(1000)
+      .duration(duration(1000))
       .attr('opacity', 1);
 
-    chartRef.current = { projectionLayer, xOf, y, floored, addDots }
+    chartRef.current = { projectionLayer, xOf, y, floored, animate, addDots }
 
     // Remove only this chart's tooltip, leaving any other chart's on the page
     return () => {
       tooltip.remove();
     };
-  }, [data, projected, matches, timeRange, selectedMetric, unit, firstYear, lastYear, height]);
+  }, [svgElement, width, data, projected, matches, timeRange, selectedMetric, unit, firstYear, lastYear, height]);
 
   // Draw the similar corps and the projection into their layer once the chart above has drawn
   useEffect(() => {
     const chart = chartRef.current
     if (!chart) return
-    const { projectionLayer, xOf, y, floored, addDots } = chart
+    const { projectionLayer, xOf, y, floored, animate, addDots } = chart
     projectionLayer.selectAll('*').remove()
     projectionLayer
       .attr('opacity', 0)
       .transition()
-      .duration(500)
+      .duration(animate ? 500 : 0)
       .attr('opacity', 1);
 
     // Each similar corps' path, beneath the projection drawn from them
@@ -365,11 +376,11 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
         .curve(d3.curveMonotoneX));
 
     addDots(projectionLayer, projected)
-  }, [projected, matches, data, timeRange, selectedMetric, unit, firstYear, lastYear, height]);
+  }, [svgElement, width, projected, matches, data, timeRange, selectedMetric, unit, firstYear, lastYear, height]);
 
   if (!data || data.length === 0) return <p>No data available for this metric in the selected time period.</p>
 
-  return <svg ref={svgRef}></svg>
+  return <svg ref={setSvgElement} width="100%" height={height}></svg>
 };
 
 export default MetricChart;
