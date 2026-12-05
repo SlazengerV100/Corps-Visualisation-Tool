@@ -19,6 +19,12 @@ variable "location" {
   default     = "newzealandnorth"
 }
 
+variable "environment_label" {
+  description = "Names a non-production environment, such as Test, on the app's pages so nobody mistakes it for the live one. Leave unset in production."
+  type        = string
+  default     = null
+}
+
 variable "auth_client_id" {
   description = "Application (client) ID of the Entra app registration users sign in through."
   type        = string
