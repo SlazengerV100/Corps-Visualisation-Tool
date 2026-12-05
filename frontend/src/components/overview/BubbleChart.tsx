@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Box from '@mui/material/Box'
-import IconButton from '@mui/material/IconButton'
 import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
 import { useTheme } from '@mui/material/styles'
-import CloseIcon from '@mui/icons-material/Close'
 import * as d3 from 'd3'
 import ScoreBreakdown, { type ChangeBreakdown } from './ScoreBreakdown.tsx'
 import ScoreExplanationDialog from './ScoreExplanationDialog.tsx'
@@ -48,6 +46,9 @@ const margin = { right: 20, top: 20, bottom: 50 }
 // Space between the y-axis and its labels
 const labelGap = 10
 
+// Milliseconds a tooltip stays open after the pointer leaves its bubble, to let the pointer reach the tooltip
+const tooltipCloseDelay = 200
+
 export default function BubbleChart({ year, yearData, pointsByYear, corps, selectedCorps, hideUnselected, showTrails, labels }: {
     year: number | null
     yearData: BubblePoint[] | null
@@ -62,8 +63,8 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
     const containerRef = useRef<HTMLDivElement>(null)
     // The year, selection and display options a tooltip was opened for; changing any redraws the bubbles it may be attached to
     const view = `${year}|${selectedCorps.join(',')}|${hideUnselected}|${showTrails}`
-    const [tooltip, setTooltip] = useState<{ anchor: Element, content: ReactNode, view: string, pinned: boolean } | null>(null)
-    const pinnedRef = useRef<{ anchor: Element, view: string } | null>(null) // Bubble whose tooltip stays open after a click
+    const [tooltip, setTooltip] = useState<{ anchor: Element, content: ReactNode, view: string } | null>(null)
+    const closeTimerRef = useRef<number | undefined>(undefined)
     const [explaining, setExplaining] = useState(false)
     const theme = useTheme()
     const bubbleHistoryRef = useRef<Record<string, BubblePosition[]>>({}) // Store previous positions for selected corps
@@ -90,34 +91,31 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
         return () => observer.disconnect()
     }, [])
 
-    // Hovering shows a bubble's tooltip unless another is pinned; clicking pins it until clicked again, elsewhere, or Escape
-    const isPinned = useCallback(() => pinnedRef.current?.view === view, [view])
+    // Hovering a bubble shows its tooltip, which stays open while the pointer is over either, so its rows can be hovered for their own explanations
+    const cancelHide = useCallback(() => window.clearTimeout(closeTimerRef.current), [])
     const showTooltip = useCallback((anchor: Element, content: ReactNode) => {
-        if (!isPinned()) setTooltip({ anchor, content, view, pinned: false })
-    }, [isPinned, view])
+        cancelHide()
+        setTooltip({ anchor, content, view })
+    }, [cancelHide, view])
     const hideTooltip = useCallback(() => {
-        if (!isPinned()) setTooltip(null)
-    }, [isPinned])
-    const unpinTooltip = useCallback(() => {
-        pinnedRef.current = null
+        cancelHide()
+        closeTimerRef.current = window.setTimeout(() => setTooltip(null), tooltipCloseDelay)
+    }, [cancelHide])
+    const closeTooltip = useCallback(() => {
+        cancelHide()
         setTooltip(null)
-    }, [])
-    const togglePinnedTooltip = useCallback((anchor: Element, content: ReactNode) => {
-        if (isPinned() && pinnedRef.current?.anchor === anchor) {
-            unpinTooltip()
-            return
-        }
-        pinnedRef.current = { anchor, view }
-        setTooltip({ anchor, content, view, pinned: true })
-    }, [isPinned, unpinTooltip, view])
+    }, [cancelHide])
 
     useEffect(() => {
-        const unpinOnEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') unpinTooltip()
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') closeTooltip()
         }
-        document.addEventListener('keydown', unpinOnEscape)
-        return () => document.removeEventListener('keydown', unpinOnEscape)
-    }, [unpinTooltip])
+        document.addEventListener('keydown', closeOnEscape)
+        return () => {
+            document.removeEventListener('keydown', closeOnEscape)
+            cancelHide()
+        }
+    }, [closeTooltip, cancelHide])
 
     const innerWidth = dimensions.width - leftMargin - margin.right
     const innerHeight = dimensions.height - margin.top - margin.bottom
@@ -136,11 +134,6 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
             .attr('height', dimensions.height)
 
         svg.selectAll('.plot-area').remove()
-
-        // Clicking anywhere but a bubble closes a pinned tooltip
-        svg.on('click', (event: MouseEvent) => {
-            if (!(event.target instanceof Element && event.target.closest('.current-bubble, .historical-bubble'))) unpinTooltip()
-        })
 
         const plot = svg.append('g')
             .attr('class', 'plot-area')
@@ -290,7 +283,7 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
             .attr('opacity', '10%')
             .style('user-select', 'none')
 
-    }, [dimensions.width, dimensions.height, leftMargin, xScale, yScale, radiusScale, theme, unpinTooltip]) // Re-run when dimensions change
+    }, [dimensions.width, dimensions.height, leftMargin, xScale, yScale, radiusScale, theme]) // Re-run when dimensions change
 
     // Update year text, including after the plot is redrawn
     useEffect(() => {
@@ -464,7 +457,6 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                         .attr('stroke', 'black')
                         .attr('stroke-width', 1.5)
                         .attr('opacity', 0.6)
-                        .style('cursor', 'pointer')
                         .on('mouseover', function() {
                             d3.select(this)
                                 .attr('stroke-width', 3)
@@ -479,16 +471,13 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
 
                             hideTooltip()
                         })
-                        .on('click', function() {
-                            togglePinnedTooltip(this, breakdown)
-                        })
                 }
             }
         }
 
         if (showTrails) drawHistoricalBubbles()
 
-    }, [year, yearData, pointsByYear, corps, selectedCorps, showTrails, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip, togglePinnedTooltip])
+    }, [year, yearData, pointsByYear, corps, selectedCorps, showTrails, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip])
 
     // Handle selectedCorps changes
     useEffect(() => {
@@ -658,10 +647,6 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
 
                 hideTooltip()
             })
-            .on('click', function(_event: MouseEvent, d) {
-                togglePinnedTooltip(this, currentBreakdown(d))
-            })
-            .style('cursor', 'pointer')
             .style('pointer-events', d => {
                 // When corps are selected, only selected corps should capture mouse events
                 if (selectedCorps && selectedCorps.length > 0) {
@@ -670,7 +655,7 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                 return 'all'
             })
 
-    }, [year, corps, yearData, selectedCorps, hideUnselected, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip, togglePinnedTooltip])
+    }, [year, corps, yearData, selectedCorps, hideUnselected, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip])
 
     return (
         <Box
@@ -688,14 +673,10 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                 open={tooltip !== null && tooltip.view === view}
                 anchorEl={tooltip?.anchor}
                 placement="right-start"
-                sx={{ pointerEvents: tooltip?.pinned ? 'auto' : 'none', zIndex: 'tooltip' }}
+                sx={{ zIndex: 'tooltip' }}
             >
-                <Paper elevation={4} sx={{ p: 1.5, m: 1, position: 'relative' }}>
-                    {tooltip?.pinned && (
-                        <IconButton aria-label="Close" size="small" onClick={unpinTooltip} sx={{ position: 'absolute', top: 2, right: 2 }}>
-                            <CloseIcon fontSize="small" />
-                        </IconButton>
-                    )}
+                {/* React counts the rows' own tooltips, portalled elsewhere in the page, as inside this one */}
+                <Paper elevation={4} onMouseEnter={cancelHide} onMouseLeave={hideTooltip} sx={{ p: 1.5, m: 1 }}>
                     {tooltip?.content}
                 </Paper>
             </Popper>
