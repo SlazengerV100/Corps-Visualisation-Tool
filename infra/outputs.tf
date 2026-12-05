@@ -19,6 +19,6 @@ output "app_identity_name" {
 }
 
 output "app_url" {
-  description = "Public URL of the container app, reachable only from the allowed IP ranges."
+  description = "Public URL of the container app, which asks anyone not signed in to sign in."
   value       = "https://${azurerm_container_app.main.ingress[0].fqdn}"
 }
