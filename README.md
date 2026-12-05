@@ -50,6 +50,7 @@ In order to setup the backend, you need to create a `.env` file to store your en
     | DATA_FOLDER | The path to the folder which contains the CSV data files which are not included in this repository for security reasons. |
     | STATIC_FOLDER | Optional. The path to a built frontend (`frontend/dist`) for the backend to serve. Leave unset in development, where the frontend's dev server serves it. |
     | AUTH_PROVIDER | How API requests are authenticated: `easy-auth` behind Azure Easy Auth, or `none` to treat every request as one local user. Use `none` in development. The server refuses to start without it. |
+    | ENVIRONMENT_LABEL | Optional. Names a non-production environment, such as `Test`, which the frontend shows so nobody mistakes it for the live one. Leave unset in production. |
 
 ### Running
 To run the backend: 
