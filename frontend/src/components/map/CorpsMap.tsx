@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, useMap } from 'react-leaflet'
 import type { FeatureCollection } from 'geojson'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -42,6 +42,19 @@ const percent = (share: number) => `${Math.round(share * 100)}%`
 // Areas only show a tooltip on hover, so clicking one neither focuses it, drawing the browser's outline, nor shows a pointer
 const areaClass = 'map-area'
 const areaStyles = <GlobalStyles styles={{ [`.leaflet-container path.${areaClass}`]: { cursor: 'inherit', outline: 'none' } }} />
+
+/**
+ * Tells Leaflet whenever its container resizes, such as when the divider beside it is dragged; on its own it notices only the window resizing
+ */
+const FollowContainerSize = () => {
+    const map = useMap()
+    useEffect(() => {
+        const observer = new ResizeObserver(() => map.invalidateSize())
+        observer.observe(map.getContainer())
+        return () => observer.disconnect()
+    }, [map])
+    return null
+}
 
 /**
  * Map fitted to the corps given, that zooms in to the selected one when further out, and otherwise only pans to keep it in view
@@ -116,6 +129,7 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
             style={{ height: '100%' }}
         >
             {areaStyles}
+            <FollowContainerSize />
             <TileLayer
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Local areas from <a href="https://www.stats.govt.nz/">Stats NZ</a> data, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'

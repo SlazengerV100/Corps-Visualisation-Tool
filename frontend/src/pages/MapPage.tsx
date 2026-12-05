@@ -6,11 +6,19 @@ import TextField from '@mui/material/TextField'
 import CorpsMap from "../components/map/CorpsMap.tsx";
 import CorpsDetails, { type Corps } from "../components/map/CorpsDetails.tsx";
 
+// Neither the map nor the details narrow past this, so each stays usable however the divider is dragged
+const minPaneWidth = 320
+// How much of the page each arrow key press on the divider moves it
+const keyboardStep = 0.05
+const clampShare = (share: number) => Math.min(Math.max(share, 0), 1)
+
 /**
- * Map of the region's corps, beside the details of the selected one when there is one
+ * Map of the region's corps, beside the details of the selected one when there is one, with a divider to resize them
  */
 export default function MapPage({ region }: { region: string }) {
     const [chosenCorps, setSelectedCorps] = useState<Corps | null>(null);
+    // The share of the page's width the details take; they start at three quarters
+    const [detailsShare, setDetailsShare] = useState(0.75)
     const [allCorps, setAllCorps] = useState<Corps[]>([])
     const corpsData = useMemo(() => allCorps.filter(c => c.region === region), [allCorps, region])
     const selectedCorps = chosenCorps?.region === region ? chosenCorps : null
@@ -42,7 +50,7 @@ export default function MapPage({ region }: { region: string }) {
                 overflow: 'hidden',
             }}
         >
-            <Box sx={{ flex: 1, height: '100%', position: 'relative' }}>
+            <Box sx={{ flex: 1, minWidth: minPaneWidth, height: '100%', position: 'relative' }}>
                 <CorpsMap corpsData={corpsData} selectedCorps={selectedCorps} onCorpsSelect={setSelectedCorps} />
                 <Paper
                     elevation={3}
@@ -63,8 +71,41 @@ export default function MapPage({ region }: { region: string }) {
 
             {selectedCorps && (
                 <Box
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize corps details"
+                    aria-valuenow={Math.round(detailsShare * 100)}
+                    tabIndex={0}
+                    onPointerDown={event => {
+                        event.preventDefault()
+                        event.currentTarget.setPointerCapture(event.pointerId)
+                    }}
+                    onPointerMove={event => {
+                        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+                        const page = event.currentTarget.parentElement!.getBoundingClientRect()
+                        setDetailsShare(clampShare((page.right - event.clientX) / page.width))
+                    }}
+                    onKeyDown={event => {
+                        const step = { ArrowLeft: keyboardStep, ArrowRight: -keyboardStep }[event.key]
+                        if (step === undefined) return
+                        event.preventDefault()
+                        setDetailsShare(share => clampShare(share + step))
+                    }}
                     sx={{
-                        flex: 3,
+                        flexShrink: 0,
+                        width: 6,
+                        cursor: 'col-resize',
+                        bgcolor: 'divider',
+                        touchAction: 'none',
+                        '&:hover, &:focus-visible, &:active': { bgcolor: 'primary.main', outline: 'none' },
+                    }}
+                />
+            )}
+            {selectedCorps && (
+                <Box
+                    sx={{
+                        width: `${detailsShare * 100}%`,
+                        minWidth: minPaneWidth,
                         height: '100%',
                         overflowY: 'auto',
                     }}
