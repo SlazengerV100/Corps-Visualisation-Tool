@@ -1,4 +1,4 @@
-import { createApp, createAuthenticator, createInsights } from './app.ts'
+import { createApp, createAuthenticator, createInsights, createPhotoSource } from './app.ts'
 
 /**
  * Main server entry point
@@ -10,7 +10,7 @@ async function startServer() {
         const insights = await createInsights(process.env.DATA_FOLDER)
 
         // Create Express app
-        const app = createApp(insights, authenticator, process.env.STATIC_FOLDER)
+        const app = createApp(insights, authenticator, process.env.STATIC_FOLDER, createPhotoSource(process.env.AUTH_PROVIDER, process.env))
 
         // Start server
         const PORT = process.env.PORT || 8080

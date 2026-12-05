@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import request from 'supertest'
-import { createApp, createAuthenticator, createInsights } from '../../src/app.ts'
+import { createApp, createAuthenticator, createInsights, createPhotoSource } from '../../src/app.ts'
+import { GraphPhotoSource } from '../../src/photos/GraphPhotoSource.ts'
+import { FakePhotoSource } from '../fakes/FakePhotoSource.ts'
 import { EasyAuthAuthenticator } from '../../src/auth/EasyAuthAuthenticator.ts'
 import { NoAuthenticator } from '../../src/auth/NoAuthenticator.ts'
 import { FakeAuthenticator } from '../fakes/FakeAuthenticator.ts'
@@ -32,6 +34,30 @@ describe('API', () => {
             ['an unknown provider', 'basic']
         ])('should reject %s', (_, provider) => {
             expect(() => createAuthenticator(provider)).toThrow('AUTH_PROVIDER')
+        })
+    })
+
+    describe('createPhotoSource', () => {
+        const identity = {
+            IDENTITY_ENDPOINT: 'http://localhost/identity',
+            IDENTITY_HEADER: 'identity-secret',
+            MANAGED_IDENTITY_CLIENT_ID: 'identity-1',
+            AUTH_TENANT_ID: 'tenant-1',
+            AUTH_CLIENT_ID: 'app-1'
+        }
+
+        test('should fetch photos from Graph behind Easy Auth with a managed identity and app registration', () => {
+            expect(createPhotoSource('easy-auth', identity)).toBeInstanceOf(GraphPhotoSource)
+        })
+
+        test.each([
+            ['without sign-in', 'none', identity],
+            ['without a managed identity', 'easy-auth', { ...identity, IDENTITY_ENDPOINT: undefined }],
+            ['without its client ID', 'easy-auth', { ...identity, MANAGED_IDENTITY_CLIENT_ID: undefined }],
+            ['without the app registration', 'easy-auth', { ...identity, AUTH_CLIENT_ID: undefined }]
+        ])('should have no photos %s', (_, provider, env) => {
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+            expect(createPhotoSource(provider, env)).toBeUndefined()
         })
     })
 
@@ -77,6 +103,38 @@ describe('API', () => {
             const res = await request(app).get('/api/me')
             expect(res.status).toBe(200)
             expect(res.body).toEqual({ name: 'Test User', email: 'test@example.com', links })
+        })
+
+        describe('with a photo source', () => {
+            const photo = { contentType: 'image/png', data: Buffer.from('photo bytes') }
+            let appWithPhotos: Application
+
+            beforeAll(async () => {
+                appWithPhotos = createApp(await createInsights(dataFolder), signedIn, undefined, new FakePhotoSource({ 'user-1': photo }))
+            })
+
+            test('should link to the signed-in user\'s photo', async () => {
+                const res = await request(appWithPhotos).get('/api/me')
+                expect(res.body.photo).toBe('/api/me/photo')
+            })
+
+            test('should return the signed-in user\'s photo', async () => {
+                const res = await request(appWithPhotos).get('/api/me/photo')
+                expect(res.status).toBe(200)
+                expect(res.type).toBe('image/png')
+                expect(res.body).toEqual(photo.data)
+            })
+
+            test('should return a 404 for a user without a photo', async () => {
+                const otherUser = new FakeAuthenticator({ principal: { subject: 'user-2', name: 'Other User', claims: [] } })
+                const res = await request(createApp(await createInsights(dataFolder), otherUser, undefined, new FakePhotoSource({ 'user-1': photo }))).get('/api/me/photo')
+                expect(res.status).toBe(404)
+            })
+        })
+
+        test('should return a 404 for the photo without a photo source', async () => {
+            const res = await request(app).get('/api/me/photo')
+            expect(res.status).toBe(404)
         })
 
         test('should leave out the links when the authenticator has none', async () => {

@@ -13,6 +13,11 @@ output "deploy_client_id" {
   value       = azurerm_user_assigned_identity.deploy.client_id
 }
 
+output "app_identity_name" {
+  description = "Managed identity the container app signs in as, which the app registration trusts through a federated credential."
+  value       = azurerm_user_assigned_identity.app.name
+}
+
 output "app_url" {
   description = "Public URL of the container app, reachable only from the allowed IP ranges."
   value       = "https://${azurerm_container_app.main.ingress[0].fqdn}"
