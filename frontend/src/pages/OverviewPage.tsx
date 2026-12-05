@@ -126,8 +126,11 @@ export default function OverviewPage({ region }: { region: string }) {
     const pointsByYear = useMemo(() => Object.fromEntries(
         Object.entries(allPointsByYear).map(([y, points]) => [y, points.filter(p => regionById[p.id] === region)])
     ), [allPointsByYear, regionById, region])
-    // Corps chosen in another region stay chosen for when it is picked again
-    const selectedCorps = chosenCorps.filter(id => corps.find(c => c.id === id)?.region === region)
+    // Corps chosen in another region stay chosen for when it is picked again; memoised because a new array resets the hide toggle
+    const selectedCorps = useMemo(
+        () => chosenCorps.filter(id => corps.find(c => c.id === id)?.region === region),
+        [chosenCorps, corps, region]
+    )
 
     const yearData = year === null ? null : pointsByYear[year] ?? null
 
