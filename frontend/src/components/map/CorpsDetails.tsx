@@ -227,7 +227,16 @@ const LocalAreaSection = ({ corps }: { corps: Corps }) => {
           }}
         >
           <Box sx={{ gridArea: 'areas', position: 'relative', mb: { '@': 2, '@md': 0 } }}>
-            <TableContainer sx={{ position: { '@md': 'absolute' }, inset: 0, overflowY: 'auto' }}>
+            {/* A styled scrollbar stays visible where macOS would otherwise hide it until scrolled, so the cut-off rows read as scrollable */}
+            <TableContainer
+              sx={{
+                position: { '@md': 'absolute' },
+                inset: 0,
+                overflowY: 'auto',
+                '&::-webkit-scrollbar': { width: 8 },
+                '&::-webkit-scrollbar-thumb': { bgcolor: 'action.disabled', borderRadius: 4 },
+              }}
+            >
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
