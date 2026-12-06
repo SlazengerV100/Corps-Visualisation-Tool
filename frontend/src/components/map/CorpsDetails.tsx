@@ -22,6 +22,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import MetricChart from './MetricChart.tsx';
 import SimilarCorpsExplanationDialog from './SimilarCorpsExplanationDialog.tsx';
+import { apiFetch } from '../../api.ts';
 
 export interface Corps {
   id: string
@@ -171,7 +172,7 @@ const LocalAreaSection = ({ corps }: { corps: Corps }) => {
   useEffect(() => {
     const fetchLocalArea = async () => {
       try {
-        const response = await fetch(`/api/corps/${corps.id}/local-area`)
+        const response = await apiFetch(`/api/corps/${corps.id}/local-area`)
         setLoaded({ corpsId: corps.id, localArea: response.ok ? await response.json() : null })
       } catch {
         console.error('Failed to fetch the local area')
@@ -320,7 +321,7 @@ const CorpsDetails = ({ corps, onClose }: { corps: Corps, onClose: () => void })
   useEffect(() => {
     const fetchCatalogue = async () => {
       try {
-        const response = await fetch('/api/catalogue')
+        const response = await apiFetch('/api/catalogue')
         if (response.ok) {
           const catalogue: { metrics: MetricDefinition[], projection: { defaultWindow: number } } = await response.json()
           setMetrics(catalogue.metrics)
@@ -348,7 +349,7 @@ const CorpsDetails = ({ corps, onClose }: { corps: Corps, onClose: () => void })
   useEffect(() => {
     const fetchMonthlyData = async (year: number): Promise<ChartPoint[]> => {
       try {
-        const response = await fetch(`/api/corps/${corps.id}/series/${selectedMetric}?granularity=month&year=${year}`)
+        const response = await apiFetch(`/api/corps/${corps.id}/series/${selectedMetric}?granularity=month&year=${year}`)
         if (!response.ok) {
           return []
         }
@@ -362,7 +363,7 @@ const CorpsDetails = ({ corps, onClose }: { corps: Corps, onClose: () => void })
 
     const fetchYearlyData = async (): Promise<ChartPoint[]> => {
       try {
-        const response = await fetch(`/api/corps/${corps.id}/series/${selectedMetric}`)
+        const response = await apiFetch(`/api/corps/${corps.id}/series/${selectedMetric}`)
         if (!response.ok) {
           return []
         }
@@ -426,7 +427,7 @@ const CorpsDetails = ({ corps, onClose }: { corps: Corps, onClose: () => void })
   useEffect(() => {
     const fetchProjection = async () => {
       try {
-        const response = await fetch(`/api/corps/${corps.id}/projection`)
+        const response = await apiFetch(`/api/corps/${corps.id}/projection`)
         const data: Projection | null = response.ok ? await response.json() : null
         setLoadedProjection({ corpsId: corps.id, projection: data })
       } catch {

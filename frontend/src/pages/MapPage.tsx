@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import CorpsMap from "../components/map/CorpsMap.tsx";
 import CorpsDetails, { type Corps } from "../components/map/CorpsDetails.tsx";
+import { apiFetch } from "../api.ts";
 
 // Neither the map nor the details narrow past this, so each stays usable however the divider is dragged
 const minPaneWidth = 320
@@ -27,7 +28,7 @@ export default function MapPage({ region }: { region: string }) {
     useEffect(() => {
         const fetchCorpsData = async () => {
             try {
-                const response = await fetch('/api/corps')
+                const response = await apiFetch('/api/corps')
                 if (!response.ok) {
                     setAllCorps([])
                     return

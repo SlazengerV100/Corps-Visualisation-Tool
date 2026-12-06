@@ -11,6 +11,7 @@ import AppBar, { type Account } from './components/common/AppBar.tsx'
 import OverviewPage from './pages/OverviewPage.tsx'
 import MapPage from './pages/MapPage.tsx'
 import StartingPage from './pages/StartingPage.tsx'
+import { apiFetch } from './api.ts'
 
 const theme = createTheme({
     typography: {
@@ -39,7 +40,7 @@ function App() {
         let timer: ReturnType<typeof setTimeout> | undefined
         const fetchStatus = async () => {
             try {
-                const response = await fetch('/api/status')
+                const response = await apiFetch('/api/status')
                 if (!active) {
                     return
                 }
@@ -75,7 +76,7 @@ function App() {
         }
         const fetchRegions = async () => {
             try {
-                const response = await fetch('/api/catalogue')
+                const response = await apiFetch('/api/catalogue')
                 if (!response.ok) {
                     return
                 }
@@ -91,7 +92,7 @@ function App() {
     useEffect(() => {
         const fetchAccount = async () => {
             try {
-                const response = await fetch('/api/me')
+                const response = await apiFetch('/api/me')
                 if (!response.ok) {
                     setAccount(null)
                     return
