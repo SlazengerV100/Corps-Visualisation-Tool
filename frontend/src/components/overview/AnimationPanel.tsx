@@ -66,7 +66,7 @@ export default function AnimationPanel({year, setYear, years}: {
     const animationSpeed = 1000 // ms
 
     const [playing, setPlaying] = useState(false)
-    // The years play animates between; null until a handle is moved, so it covers every year
+    // The years play animates between; null until it is changed, so it covers every year
     const [span, setSpan] = useState<[number, number] | null>(null)
     const [start, end] = span ?? [MIN_YEAR, MAX_YEAR]
     const intervalRef = useRef<ReturnType<typeof setInterval>>(undefined)
@@ -105,7 +105,8 @@ export default function AnimationPanel({year, setYear, years}: {
     const handleYearChange = (_: Event, newValue: number | number[]) => {
         if (Array.isArray(newValue)) return
         setPlaying(false)
-        setYear(Math.min(Math.max(newValue, start), end))
+        setSpan([Math.min(start, newValue), Math.max(end, newValue)])
+        setYear(newValue)
     }
 
     const handleSpanChange = (_: Event, newValue: number | number[]) => {
