@@ -200,15 +200,13 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
     const tooltip = d3.select('body')
       .append('div')
       .attr('class', 'tooltip')
-      .style('position', 'absolute')
+      .style('position', 'fixed')
+      .style('white-space', 'nowrap')
       .style('background-color', 'white')
       .style('padding', '5px')
       .style('border', '1px solid #ccc')
       .style('border-radius', '4px')
       .style('opacity', 0)
-      .style('width', '0px')
-      .style('height', '0px')
-      .style('overflow', 'hidden')
       .style('pointer-events', 'none')
       .style('z-index', 1000);
 
@@ -224,17 +222,17 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .attr('stroke', 'white')
       .attr('stroke-width', 2)
       .style('cursor', 'pointer')
-      // Add hover effects to dots
+      // Add hover effects to dots, named apart from the fade-in so hovering mid-fade doesn't cut it short
       .on('mouseenter', function() {
         d3.select(this)
-          .transition()
+          .transition('hover')
           .duration(150)
           .attr('r', 8)
           .attr('fill', '#5a67d8');
       })
       .on('mouseleave', function() {
         d3.select(this)
-          .transition()
+          .transition('hover')
           .duration(150)
           .attr('r', 6)
           .attr('fill', '#8884d8');
@@ -259,13 +257,13 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
         // Get chart container dimensions
         const chartRect = svgElement.getBoundingClientRect();
 
-        // Calculate smart positioning
-        let left = event.pageX + 10;
-        let top = event.pageY - 28;
+        // Calculate smart positioning, in viewport coordinates like the rects above
+        let left = event.clientX + 10;
+        let top = event.clientY - 28;
 
         // Check if tooltip would extend beyond right edge of chart
         if (left + tooltipRect.width > chartRect.right) {
-          left = event.pageX - tooltipRect.width - 10;
+          left = event.clientX - tooltipRect.width - 10;
         }
 
         // Check if tooltip would extend beyond left edge of chart
@@ -275,20 +273,18 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
 
         // Check if tooltip would extend beyond top edge of chart
         if (top < chartRect.top) {
-          top = event.pageY + 10;
+          top = event.clientY + 10;
         }
 
         // Check if tooltip would extend beyond bottom edge of chart
         if (top + tooltipRect.height > chartRect.bottom) {
-          top = event.pageY - tooltipRect.height - 10;
+          top = event.clientY - tooltipRect.height - 10;
         }
 
         // Position tooltip
         tooltip
           .style('left', left + 'px')
-          .style('top', top + 'px')
-          .style('width', 'auto')
-          .style('height', 'auto');
+          .style('top', top + 'px');
 
         // Show tooltip
         tooltip.transition()
@@ -298,13 +294,7 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .on('mouseout', () => {
         tooltip.transition()
           .duration(500)
-          .style('opacity', 0)
-          .on('end', () => {
-            // Reset dimensions after opacity transition completes
-            tooltip
-              .style('width', '0px')
-              .style('height', '0px');
-          });
+          .style('opacity', 0);
       });
 
     // Add dots (ensure they're above the line)
