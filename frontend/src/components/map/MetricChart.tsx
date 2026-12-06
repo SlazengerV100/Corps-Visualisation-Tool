@@ -207,9 +207,6 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .style('border', '1px solid #ccc')
       .style('border-radius', '4px')
       .style('opacity', 0)
-      .style('width', '0px')
-      .style('height', '0px')
-      .style('overflow', 'hidden')
       .style('pointer-events', 'none')
       .style('z-index', 1000);
 
@@ -252,12 +249,9 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
         // Set tooltip text
         tooltip.html(tooltipTextContent);
 
-        // Get tooltip dimensions after setting content, at its full size rather than the zero size it hides at
+        // Get tooltip dimensions after setting content
         const tooltipNode = tooltip.node();
         if (!tooltipNode) return;
-        tooltip
-          .style('width', 'auto')
-          .style('height', 'auto');
         const tooltipRect = tooltipNode.getBoundingClientRect();
 
         // Get chart container dimensions
@@ -300,13 +294,7 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .on('mouseout', () => {
         tooltip.transition()
           .duration(500)
-          .style('opacity', 0)
-          .on('end', () => {
-            // Reset dimensions after opacity transition completes
-            tooltip
-              .style('width', '0px')
-              .style('height', '0px');
-          });
+          .style('opacity', 0);
       });
 
     // Add dots (ensure they're above the line)
