@@ -3,6 +3,7 @@ import Box from '@mui/material/Box'
 import Autocomplete from '@mui/material/Autocomplete'
 import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import CorpsMap from "../components/map/CorpsMap.tsx";
 import CorpsDetails, { type Corps } from "../components/map/CorpsDetails.tsx";
 
@@ -50,7 +51,8 @@ export default function MapPage({ region }: { region: string }) {
                 overflow: 'hidden',
             }}
         >
-            <Box sx={{ flex: 1, minWidth: minPaneWidth, height: '100%', position: 'relative' }}>
+            {/* The map's own stacking context keeps Leaflet's layers beneath the divider's grip, which overlaps it */}
+            <Box sx={{ flex: 1, minWidth: minPaneWidth, height: '100%', position: 'relative', zIndex: 0 }}>
                 <CorpsMap corpsData={corpsData} selectedCorps={selectedCorps} onCorpsSelect={setSelectedCorps} />
                 <Paper
                     elevation={3}
@@ -94,12 +96,34 @@ export default function MapPage({ region }: { region: string }) {
                     sx={{
                         flexShrink: 0,
                         width: 6,
+                        position: 'relative',
+                        zIndex: 1,
                         cursor: 'col-resize',
                         bgcolor: 'divider',
                         touchAction: 'none',
                         '&:hover, &:focus-visible, &:active': { bgcolor: 'primary.main', outline: 'none' },
+                        '&:hover > *, &:focus-visible > *, &:active > *': { borderColor: 'primary.main', color: 'primary.main' },
                     }}
-                />
+                >
+                    <Box
+                        sx={{
+                            position: 'absolute',
+                            top: '50%',
+                            left: '50%',
+                            transform: 'translate(-50%, -50%)',
+                            display: 'flex',
+                            py: 1,
+                            bgcolor: 'background.paper',
+                            border: 1,
+                            borderColor: 'divider',
+                            borderRadius: 1,
+                            color: 'text.secondary',
+                            boxShadow: 1,
+                        }}
+                    >
+                        <DragIndicatorIcon fontSize="small" />
+                    </Box>
+                </Box>
             )}
             {selectedCorps && (
                 <Box
