@@ -49,6 +49,9 @@ const labelGap = 10
 // Milliseconds a tooltip stays open after the pointer leaves its bubble, to let the pointer reach the tooltip
 const tooltipCloseDelay = 200
 
+// Opacity of a selected corps' trail, from its earliest year to the year before the current one, which is drawn solid
+const trailOpacity = { oldest: 0.15, newest: 0.8 }
+
 export default function BubbleChart({ year, yearData, pointsByYear, corps, selectedCorps, hideUnselected, showTrails, labels }: {
     year: number | null
     yearData: BubblePoint[] | null
@@ -341,6 +344,12 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
             .domain(corps.map(c => c.id))
             .range(d3.schemeTableau10)
 
+        // Fades a corps' trail from its earliest year up to the current year, so its latest positions stand out
+        const trailOpacityScale = (minYear: number) => d3.scaleLinear()
+            .domain([minYear, year - 1])
+            .range([trailOpacity.oldest, trailOpacity.newest])
+            .clamp(true)
+
         // Clear existing historical elements
         plot.selectAll('.connecting-line').remove()
         plot.selectAll('.historical-bubble').remove()
@@ -392,6 +401,8 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                     }
                 }
 
+                const opacityScale = trailOpacityScale(minYear)
+
                 // Draw lines between consecutive years
                 for (let i = 0; i < allPositions.length - 1; i++) {
                     const start = allPositions[i]
@@ -408,7 +419,7 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                             .attr('y2', end.y)
                             .attr('stroke', colourScale(corpsId))
                             .attr('stroke-width', 2)
-                            .attr('opacity', 0.7)
+                            .attr('opacity', opacityScale(end.year))
                     }
                 }
             }
@@ -425,6 +436,7 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                 const sortedHistory = history.toSorted((a, b) => a.year - b.year)
                 const minYear = sortedHistory[0].year
                 const maxYear = sortedHistory[sortedHistory.length - 1].year
+                const opacityScale = trailOpacityScale(minYear)
 
                 // Fetch data for all years between min and max
                 for (let yearToFetch = minYear; yearToFetch <= maxYear; yearToFetch++) {
@@ -445,6 +457,7 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                         data: corpsData
                     }
                     const breakdown = <ScoreBreakdown point={position.data} title={`${position.data.name} (${position.year})`} labels={labels} />
+                    const opacity = opacityScale(position.year)
 
                     // Draw the bubble
                     plot.append('circle')
@@ -456,18 +469,18 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                         .attr('fill', colourScale(corpsId))
                         .attr('stroke', 'black')
                         .attr('stroke-width', 1.5)
-                        .attr('opacity', 0.6)
+                        .attr('opacity', opacity)
                         .on('mouseover', function() {
                             d3.select(this)
                                 .attr('stroke-width', 3)
-                                .attr('opacity', 0.8)
+                                .attr('opacity', 1)
 
                             showTooltip(this, breakdown)
                         })
                         .on('mouseout', function() {
                             d3.select(this)
                                 .attr('stroke-width', 1.5)
-                                .attr('opacity', 0.6)
+                                .attr('opacity', opacity)
 
                             hideTooltip()
                         })
