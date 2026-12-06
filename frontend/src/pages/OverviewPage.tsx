@@ -6,6 +6,7 @@ import TogglePanel from '../components/overview/TogglePanel.tsx'
 import Box from '@mui/material/Box'
 import {useEffect, useMemo, useState} from 'react'
 import type { Corps } from '../components/map/CorpsDetails.tsx'
+import { apiFetch } from '../api.ts'
 
 interface YearPair {
     currentYear: number | null
@@ -64,8 +65,8 @@ export default function OverviewPage({ region }: { region: string }) {
         const fetchBubbleData = async () => {
             try {
                 const [catalogueResponse, snapshotsResponse] = await Promise.all([
-                    fetch('/api/catalogue'),
-                    fetch('/api/snapshots')
+                    apiFetch('/api/catalogue'),
+                    apiFetch('/api/snapshots')
                 ])
                 if (!catalogueResponse.ok || !snapshotsResponse.ok) {
                     return

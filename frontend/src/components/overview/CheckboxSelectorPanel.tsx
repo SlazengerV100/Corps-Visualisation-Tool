@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography'
 import type { Corps } from '../map/CorpsDetails.tsx'
 import HoverTooltip from '../common/HoverTooltip.tsx'
 import { gapColours, type FigureGap } from '../common/figureGaps.ts'
+import { apiFetch } from '../../api.ts'
 
 export interface CorpsStatus {
     gap?: FigureGap
@@ -42,7 +43,7 @@ export default function CheckboxSelectorPanel({ selectedCorps, setSelectedCorps,
     useEffect(() => {
         const fetchCorpsData = async () => {
             try {
-                const response = await fetch('/api/corps')
+                const response = await apiFetch('/api/corps')
                 if (!response.ok) {
                     console.error('Failed to fetch corps data')
                     return

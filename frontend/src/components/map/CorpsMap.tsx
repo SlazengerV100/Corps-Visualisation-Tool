@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css'
 import { useTheme } from '@mui/material/styles'
 import GlobalStyles from '@mui/material/GlobalStyles'
 import type { Corps } from './CorpsDetails.tsx'
+import { apiFetch } from '../../api.ts'
 
 const corpsZoom = 10
 
@@ -79,7 +80,7 @@ const CorpsMap = ({ corpsData, selectedCorps, onCorpsSelect }: {
         const { id } = highlighted
         const fetchLocalArea = async () => {
             try {
-                const response = await fetch(`/api/corps/${id}/local-area/boundary`)
+                const response = await apiFetch(`/api/corps/${id}/local-area/boundary`)
                 const features = response.ok ? toFeatures(await response.json()) : null
                 setLocalAreas(previous => new Map(previous).set(id, features))
             } catch {
