@@ -18,8 +18,8 @@ const clampShare = (share: number) => Math.min(Math.max(share, 0), 1)
  */
 export default function MapPage({ region }: { region: string }) {
     const [chosenCorps, setSelectedCorps] = useState<Corps | null>(null);
-    // The share of the page's width the details take; they start at three quarters
-    const [detailsShare, setDetailsShare] = useState(0.75)
+    // The share of the page's width the details take; they start at half
+    const [detailsShare, setDetailsShare] = useState(0.5)
     const [allCorps, setAllCorps] = useState<Corps[]>([])
     const corpsData = useMemo(() => allCorps.filter(c => c.region === region), [allCorps, region])
     const selectedCorps = chosenCorps?.region === region ? chosenCorps : null
