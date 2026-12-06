@@ -41,7 +41,22 @@ Once the unit tests pass, push the branch and open a draft PR that closes the is
 
 ## 7. Manual testing
 
-- **Frontend**: the user tests by hand. Start the app locally (`npm run dev` in `backend` and in `frontend`, in the background) and give them the URL and what to check.
-- **Integration**: if the change needs it, run the app locally and exercise it end to end.
+- **Frontend**: the user tests by hand. Run the app (below) and give them the URL and what to check.
+- **Integration**: if the change needs it, run the app and exercise it end to end.
+
+### Running the app
+
+A worktree has no `.env` files, and you mustn't read or copy them, so `npm run dev` fails there. Run the worktree's Docker image instead, mounting the data folder from the main checkout:
+
+```sh
+HOST_DATA_FOLDER=~/Repos/Corps-Visualisation-Tool/data docker compose -p <short-name> up -d --build
+```
+
+- Run it from the worktree root, naming the Compose project after the branch's short name so it doesn't clash with other branches' containers.
+- The app is served at http://localhost:8080. The image includes the built frontend, so there are no separate servers.
+- The API answers 503 while the data loads. Wait until `curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/catalogue` returns `200`, then open the app in the user's default browser with `open http://localhost:8080`.
+- The container listens on host port 8080, so only one runs at a time. If the port is taken, check `docker ps` and ask before stopping another branch's container.
+- After a code change, run the same command again to rebuild.
+- Tell the user how to stop it: `docker compose -p <short-name> down`, from the worktree.
 
 The user then merges the PR and deploys the image to dev by hand.
