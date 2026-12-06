@@ -126,7 +126,7 @@ export default function AnimationPanel({year, setYear, years}: {
                 {playing ? <PauseIcon /> : <PlayArrowIcon />}
             </IconButton>
 
-            <Box sx={{ flexGrow: 1, position: 'relative' }}>
+            <Box sx={{ flexGrow: 1, position: 'relative', userSelect: 'none' }}>
                 <Slider
                     value={year}
                     min={MIN_YEAR}
