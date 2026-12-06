@@ -52,12 +52,13 @@ const tooltipCloseDelay = 200
 // Opacity of a selected corps' trail, from its earliest year to the year before the current one, which is drawn solid
 const trailOpacity = { oldest: 0.15, newest: 0.8 }
 
-export default function BubbleChart({ year, yearData, pointsByYear, corps, selectedCorps, hideUnselected, showTrails, labels }: {
+export default function BubbleChart({ year, yearData, pointsByYear, corps, selectedCorps, onToggleCorps, hideUnselected, showTrails, labels }: {
     year: number | null
     yearData: BubblePoint[] | null
     pointsByYear: Record<number, BubblePoint[]>
     corps: Corps[]
     selectedCorps: string[]
+    onToggleCorps: (id: string) => void
     hideUnselected: boolean
     showTrails: boolean
     labels: Record<string, string>
@@ -649,26 +650,18 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
 
                 showTooltip(this, currentBreakdown(d))
             })
-            .on('mouseout', function(_event: MouseEvent, d) {
-                // Only show hover effects on selected corps when corps are selected
-                if (selectedCorps && selectedCorps.length > 0 && !selectedCorps.includes(d.id)) {
-                    return
-                }
-
+            .on('mouseout', function() {
+                // Always reset, as a hovered bubble may have been deselected by clicking it
                 d3.select(this)
                     .attr('stroke-width', 1.5)
 
                 hideTooltip()
             })
-            .style('pointer-events', d => {
-                // When corps are selected, only selected corps should capture mouse events
-                if (selectedCorps && selectedCorps.length > 0) {
-                    return selectedCorps.includes(d.id) ? 'all' : 'none'
-                }
-                return 'all'
-            })
+            // Faded bubbles take clicks too, so more corps can be selected from the chart
+            .on('click', (_event: MouseEvent, d) => onToggleCorps(d.id))
+            .style('cursor', 'pointer')
 
-    }, [year, corps, yearData, selectedCorps, hideUnselected, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip])
+    }, [year, corps, yearData, selectedCorps, hideUnselected, xScale, yScale, radiusScale, labels, showTooltip, hideTooltip, onToggleCorps])
 
     return (
         <Box
