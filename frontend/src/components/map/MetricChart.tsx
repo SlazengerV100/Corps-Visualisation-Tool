@@ -222,17 +222,17 @@ const MetricChart = ({ data, projected, matches, timeRange, selectedMetric, unit
       .attr('stroke', 'white')
       .attr('stroke-width', 2)
       .style('cursor', 'pointer')
-      // Add hover effects to dots
+      // Add hover effects to dots, named apart from the fade-in so hovering mid-fade doesn't cut it short
       .on('mouseenter', function() {
         d3.select(this)
-          .transition()
+          .transition('hover')
           .duration(150)
           .attr('r', 8)
           .attr('fill', '#5a67d8');
       })
       .on('mouseleave', function() {
         d3.select(this)
-          .transition()
+          .transition('hover')
           .duration(150)
           .attr('r', 6)
           .attr('fill', '#8884d8');
