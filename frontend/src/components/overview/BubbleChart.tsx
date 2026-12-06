@@ -640,13 +640,13 @@ export default function BubbleChart({ year, yearData, pointsByYear, corps, selec
                 return 1
             })
             .on('mouseover', function(_event: MouseEvent, d) {
-                // Only show hover effects on selected corps when corps are selected
+                d3.select(this)
+                    .attr('stroke-width', 3)
+
+                // Only show breakdowns for selected corps when corps are selected
                 if (selectedCorps && selectedCorps.length > 0 && !selectedCorps.includes(d.id)) {
                     return
                 }
-
-                d3.select(this)
-                    .attr('stroke-width', 3)
 
                 showTooltip(this, currentBreakdown(d))
             })
