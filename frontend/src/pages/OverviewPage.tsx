@@ -4,7 +4,7 @@ import CheckboxSelectorPanel, { type CorpsStatus } from '../components/overview/
 import type { FigureGap } from '../components/common/figureGaps.ts'
 import TogglePanel from '../components/overview/TogglePanel.tsx'
 import Box from '@mui/material/Box'
-import {useEffect, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useState} from 'react'
 import type { Corps } from '../components/map/CorpsDetails.tsx'
 
 interface YearPair {
@@ -132,6 +132,11 @@ export default function OverviewPage({ region }: { region: string }) {
         [chosenCorps, corps, region]
     )
 
+    // Memoised because the chart redraws its bubbles whenever this changes
+    const toggleCorps = useCallback((id: string) => setSelectedCorps(prev =>
+        prev.includes(id) ? prev.filter(selected => selected !== id) : [...prev, id]
+    ), [])
+
     const yearData = year === null ? null : pointsByYear[year] ?? null
 
     return (
@@ -163,6 +168,7 @@ export default function OverviewPage({ region }: { region: string }) {
                         pointsByYear={pointsByYear}
                         corps={corps}
                         selectedCorps={selectedCorps}
+                        onToggleCorps={toggleCorps}
                         hideUnselected={hideUnselected}
                         showTrails={showTrails}
                         labels={labels}
